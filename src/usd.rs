@@ -9,7 +9,7 @@ const MICROS_PER_CENT: i64 = 10_000;
 /// An amount of dollars, held exactly as the millionths of a dollar the router counts in.
 ///
 /// ```
-/// use vision_agents::Usd;
+/// use stream_agents::Usd;
 ///
 /// assert_eq!(Usd::dollars(20_000).to_string(), "$20000.00");
 /// assert_eq!(Usd::cents(1_250), "12.50".parse().unwrap());

@@ -16,7 +16,7 @@ pub enum Level {
 /// `tracing` or `log`, routes the lines there with [`Logging::custom`]:
 ///
 /// ```
-/// use vision_agents::{Level, Logging};
+/// use stream_agents::{Level, Logging};
 ///
 /// let logging = Logging::custom(|level, line| match level {
 ///     Level::Info => println!("info: {line}"),

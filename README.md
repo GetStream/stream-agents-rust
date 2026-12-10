@@ -1,6 +1,6 @@
-# vision-agents
+# stream-agents
 
-The Rust client for the Stream acceleration backend, for a server that runs agents.
+The Rust client for Stream's agents backend, for a server that runs agents.
 
 Nothing here does inference or touches media. The backend joins the call, hears the caller,
 answers and speaks. What arrives here are the events saying so, and what stays here is
@@ -8,7 +8,7 @@ function calling, because the functions are here.
 
 ```toml
 [dependencies]
-vision-agents = { path = "sdks/rust" }
+stream-agents = { git = "https://github.com/GetStream/stream-agents-rust" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -18,7 +18,7 @@ Rust 1.88 or newer, on tokio. TLS is rustls; there is no OpenSSL and no media st
 
 ```rust
 use serde_json::json;
-use vision_agents::{Agent, Tools, types};
+use stream_agents::{Agent, Tools, types};
 
 let tools = Tools::new();
 tools.register(
@@ -63,7 +63,7 @@ A tool declared with `register_with_tool_call_context` says how the backend trea
 and is handed the call it runs for, then the arguments:
 
 ```rust
-use vision_agents::{Error, ToolCallContext, types};
+use stream_agents::{Error, ToolCallContext, types};
 
 tools.register_with_tool_call_context(
     types::SessionTool {
@@ -127,7 +127,7 @@ agent.join().await?.within(async |session| {
 ## Who is calling
 
 ```rust
-use vision_agents::{Client, ClientOptions};
+use stream_agents::{Client, ClientOptions};
 
 // On your own server: STREAM_API_KEY and STREAM_API_SECRET.
 let api = Client::from_env()?;
@@ -147,7 +147,7 @@ which is on by default for it; a self-hosted deployment behind the same proxy wa
 `authenticate: Some(true)`, or `STREAM_ACCELERATION_AUTHENTICATE`. Pass the client to an
 agent with `.client(api)`.
 
-Every operation in `acceleration/api/openapi.yaml` is a method on `Client`, typed from the spec:
+Every operation in `api/openapi.yaml`, a copy of the router's spec, is a method on `Client`, typed from the spec:
 
 ```rust
 let configs = api.list_agent_configs(&Default::default()).await?;
@@ -162,7 +162,7 @@ router's envelope, such as a proxy's error page, is the message, and `kind`, `co
 `doc_url` are left empty.
 
 ```rust
-if let Err(vision_agents::Error::Router(failure)) = api.get_session("s1").await {
+if let Err(stream_agents::Error::Router(failure)) = api.get_session("s1").await {
     eprintln!("{}: {} (request {})", failure.code, failure.message, failure.request_id);
 }
 ```
@@ -174,7 +174,7 @@ out and the router pushes the work down the connection, so nothing you run has t
 reachable.
 
 ```rust
-use vision_agents::{Agent, Client, Dispatch, types};
+use stream_agents::{Agent, Client, Dispatch, types};
 
 let dispatch = Dispatch::with_capacity(Client::from_env()?, 4);
 
@@ -312,7 +312,7 @@ api.agent("jean").update_config(&types::AgentConfigPatch {
 ## Skills and a sandbox
 
 ```rust
-use vision_agents::{Harness, Skill, daytona};
+use stream_agents::{Harness, Skill, daytona};
 
 let agent = Agent::new("jean").harness(Harness {
     vm: Some(daytona()),
@@ -328,7 +328,7 @@ session opened from the config runs it.
 
 ```rust
 use serde_json::json;
-use vision_agents::{Query, types};
+use stream_agents::{Query, types};
 
 let sessions = &api.agent("support").sessions;
 let page = sessions.query(Query::default()).await?;
@@ -472,8 +472,8 @@ spend in each day, week, two weeks or month. Amounts are `Usd`, exact: the route
 millionths of a dollar, and so does `Usd`. There is no constructor from a float.
 
 ```rust
-use vision_agents::types::{CreateSessionRequest, LimitInterval, LimitSubject};
-use vision_agents::{Client, ClientOptions, Limit, LimitFilter, Reset, TeamLimit, Tools, Usd};
+use stream_agents::types::{CreateSessionRequest, LimitInterval, LimitSubject};
+use stream_agents::{Client, ClientOptions, Limit, LimitFilter, Reset, TeamLimit, Tools, Usd};
 
 let api = Client::from_env()?;
 let limits = api.spend_limits();
@@ -532,7 +532,7 @@ through. A backend creates one for a user, sends the user's browser to the provi
 and reads whether it connected:
 
 ```rust
-use vision_agents::{AuthorizeOptions, ConnectionFilter, NewConnection};
+use stream_agents::{AuthorizeOptions, ConnectionFilter, NewConnection};
 
 let connections = api.connections();
 let alice = Some("alice".to_string());
@@ -573,9 +573,9 @@ call and mint a user token. It reads `STREAM_API_KEY` and `STREAM_API_SECRET`.
 Everything runs in the official Rust image; nothing is installed on the host.
 
 ```bash
-alias cargo-docker='docker run --rm -v "$PWD/../..":/repo \
+alias cargo-docker='docker run --rm -v "$PWD":/repo \
   -v va-rust-cargo:/usr/local/cargo/registry -v va-rust-rustup:/usr/local/rustup \
-  -v va-rust-target:/repo/sdks/rust/target -w /repo/sdks/rust rust:1 cargo'
+  -v va-rust-target:/repo/target -w /repo rust:1 cargo'
 
 cargo-docker test                                        # against an in-process axum server
 cargo-docker clippy --workspace --all-targets -- -D warnings
@@ -584,16 +584,17 @@ cargo-docker run -q -p generate                          # regenerate src/types.
 cargo-docker run -q -p generate -- --check               # what CI runs
 ```
 
-The generated files are committed. `acceleration/api/openapi.yaml` is the source of truth:
-after editing it, regenerate every client, see [acceleration/README.md](../../acceleration/README.md).
+The generated files are committed. `api/openapi.yaml` is a copy of the router's
+[acceleration/api/openapi.yaml](https://github.com/GetStream/Agents/blob/main/acceleration/api/openapi.yaml).
+To take a new spec, copy that file over it, then regenerate.
 
 The live suite talks to a running router and skips without one:
 
 ```bash
-docker run --rm --add-host=host.docker.internal:host-gateway --env-file ../../.env \
-  -e VISION_AGENTS_URL=http://host.docker.internal:8080 -e VISION_AGENTS_CUSTOMER_ID=examples \
+docker run --rm --add-host=host.docker.internal:host-gateway --env-file .env \
+  -e STREAM_AGENTS_URL=http://host.docker.internal:8080 -e STREAM_AGENTS_CUSTOMER_ID=examples \
   -e STREAM_ACCELERATION_URL= \
-  -v "$PWD/../..":/repo -v va-rust-cargo:/usr/local/cargo/registry \
-  -v va-rust-rustup:/usr/local/rustup -v va-rust-target:/repo/sdks/rust/target \
-  -w /repo/sdks/rust rust:1 cargo test --test live
+  -v "$PWD":/repo -v va-rust-cargo:/usr/local/cargo/registry \
+  -v va-rust-rustup:/usr/local/rustup -v va-rust-target:/repo/target \
+  -w /repo rust:1 cargo test --test live
 ```

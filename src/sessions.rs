@@ -66,7 +66,7 @@ impl AgentRef {
 ///
 /// ```no_run
 /// # use serde_json::json;
-/// # use vision_agents::{Query, types};
+/// # use stream_agents::{Query, types};
 /// let query = Query {
 ///     filter: json!({"$or": [{"project_id": "web"}, {"project_id": "ios"}]}),
 ///     sort: vec![types::SessionSort {

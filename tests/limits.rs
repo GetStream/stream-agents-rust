@@ -2,9 +2,9 @@ mod support;
 
 use axum::http::Method;
 use serde_json::{Value, json};
+use stream_agents::types::{LimitInterval, LimitLevel, LimitSubject};
+use stream_agents::{Error, Limit, LimitFilter, Reset, TeamLimit, Usd};
 use support::{Server, refusal};
-use vision_agents::types::{LimitInterval, LimitLevel, LimitSubject};
-use vision_agents::{Error, Limit, LimitFilter, Reset, TeamLimit, Usd};
 
 /// A limit as the router answers one.
 fn limit(id: i64, subject: &str, interval: &str, micros: i64, extra: Value) -> Value {

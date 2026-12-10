@@ -2,10 +2,10 @@ mod support;
 
 use axum::http::Method;
 use serde_json::{Value, json};
-use support::{SECRET, Seen, Server, claims, connection, connections, refusal};
-use vision_agents::{
+use stream_agents::{
     AuthorizeOptions, Client, ClientOptions, ConnectionFilter, Error, NewConnection, types,
 };
+use support::{SECRET, Seen, Server, claims, connection, connections, refusal};
 
 /// One of `user`'s connections to `connector`, as the router describes it.
 fn users(id: &str, connector: &str, user: &str) -> Value {

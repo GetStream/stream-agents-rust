@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use axum::http::Method;
 use serde_json::{Value, json};
+use stream_agents::{Error, Query, Session, ToolCallContext, Tools, WatchOptions, types};
 use support::{Accepted, Server, claims, item, refusal, response, session};
-use vision_agents::{Error, Query, Session, ToolCallContext, Tools, WatchOptions, types};
 
 fn weather() -> Tools {
     let tools = Tools::new();
@@ -293,7 +293,7 @@ async fn a_conversation_and_its_memories_are_deleted_apart_from_stopping_it() {
     );
     assert!(matches!(
         client.memories().truncate("").await,
-        Err(vision_agents::Error::Configuration(_))
+        Err(stream_agents::Error::Configuration(_))
     ));
 }
 
@@ -469,7 +469,7 @@ async fn a_rewind_to_nothing_is_refused_before_it_is_sent() {
 
     assert!(matches!(
         refused,
-        Err(vision_agents::Error::Configuration(_))
+        Err(stream_agents::Error::Configuration(_))
     ));
     assert!(server.seen().is_empty());
 }
@@ -1308,8 +1308,8 @@ fn a_policy_that_cannot_work_is_refused_when_it_is_registered() {
     assert!(tools.has("refund"));
 }
 
-#[derive(serde::Deserialize, vision_agents::schemars::JsonSchema)]
-#[schemars(crate = "vision_agents::schemars")]
+#[derive(serde::Deserialize, stream_agents::schemars::JsonSchema)]
+#[schemars(crate = "stream_agents::schemars")]
 struct WeatherLookup {
     /// a city or region
     location: String,
@@ -1318,8 +1318,8 @@ struct WeatherLookup {
     near: Option<Place>,
 }
 
-#[derive(serde::Deserialize, vision_agents::schemars::JsonSchema)]
-#[schemars(crate = "vision_agents::schemars")]
+#[derive(serde::Deserialize, stream_agents::schemars::JsonSchema)]
+#[schemars(crate = "stream_agents::schemars")]
 struct Place {
     /// how far from the location, in km
     km: f64,

@@ -3,7 +3,7 @@ name = "generate"
 version = "0.0.0"
 edition = "2024"
 publish = false
-description = "Regenerates src/types.rs and src/operations.rs from acceleration/api/openapi.yaml"
+description = "Regenerates src/types.rs and src/operations.rs from api/openapi.yaml"
 
 [dependencies]
 typify = { version = "0.8", default-features = false }

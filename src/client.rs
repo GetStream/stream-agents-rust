@@ -24,7 +24,7 @@ use crate::types;
 /// The router, held once: where it is and who is calling it.
 ///
 /// Every operation in the spec that answers over plain HTTP is a method here, generated from
-/// `acceleration/api/openapi.yaml`, so a new endpoint needs nothing written by hand to be
+/// `api/openapi.yaml`, so a new endpoint needs nothing written by hand to be
 /// callable. Cheap to clone; clones share one connection pool.
 #[derive(Debug, Clone)]
 pub struct Client {
@@ -72,8 +72,8 @@ impl Client {
     /// pool shared. [`Logging::Off`] keeps it quiet:
     ///
     /// ```no_run
-    /// # fn example() -> vision_agents::Result<()> {
-    /// use vision_agents::{Client, Logging};
+    /// # fn example() -> stream_agents::Result<()> {
+    /// use stream_agents::{Client, Logging};
     ///
     /// let client = Client::from_env()?.with_logging(Logging::Off);
     /// # Ok(())
@@ -262,7 +262,7 @@ impl Client {
     /// client's [`logging`](Client::with_logging) goes: standard error unless told otherwise.
     ///
     /// ```no_run
-    /// # async fn example(client: vision_agents::Client) -> vision_agents::Result<()> {
+    /// # async fn example(client: stream_agents::Client) -> stream_agents::Result<()> {
     /// client.tools().register(
     ///     "get_weather",
     ///     "The weather in a city",

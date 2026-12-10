@@ -1,11 +1,11 @@
 [package]
-name = "vision-agents"
+name = "stream-agents"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-description = "Server-side Rust SDK for Stream's Vision Agents acceleration backend"
+description = "Server-side Rust SDK for Stream's agents backend"
 license = "Apache-2.0"
-repository = "https://github.com/GetStream/Vision-Agents"
+repository = "https://github.com/GetStream/stream-agents-rust"
 readme = "README.md"
 keywords = ["stream", "voice", "agents", "ai"]
 categories = ["api-bindings", "asynchronous"]

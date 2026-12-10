@@ -48,8 +48,8 @@ pub struct ConnectionFilter {
 /// built for with `ClientOptions::user_id`, if anyone.
 ///
 /// ```no_run
-/// # async fn example(client: vision_agents::Client) -> vision_agents::Result<()> {
-/// use vision_agents::{AuthorizeOptions, ConnectionFilter, NewConnection};
+/// # async fn example(client: stream_agents::Client) -> stream_agents::Result<()> {
+/// use stream_agents::{AuthorizeOptions, ConnectionFilter, NewConnection};
 ///
 /// let connections = client.connections();
 /// let user_id = Some("user-42".to_string());
