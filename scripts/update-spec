@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Updates api/openapi.yaml and regenerates src/types.rs and src/operations.rs.
+#
+# Usage:
+#   scripts/update-spec                           # latest acceleration/api/openapi.yaml from GetStream/Agents (main)
+#   scripts/update-spec https://.../openapi.yaml  # download spec from an HTTP(S) URL
+#   scripts/update-spec /path/to/openapi.yaml     # copy spec from a local file path
+set -euo pipefail
+
+usage() {
+  cat >&2 <<'EOF'
+usage: scripts/update-spec [source]
+
+Updates api/openapi.yaml and regenerates src/types.rs and src/operations.rs.
+
+  (no argument)     Fetch the latest acceleration/api/openapi.yaml from GetStream/Agents (main)
+  http(s)://...     Download the OpenAPI spec from an HTTP or HTTPS URL
+  <file-path>       Copy the OpenAPI spec from a local file
+EOF
+}
+
+if [ "$#" -gt 1 ]; then
+  usage
+  exit 2
+fi
+
+source="${1:-}"
+if [ "$source" = "-h" ] || [ "$source" = "--help" ]; then
+  usage
+  exit 0
+fi
+
+# Resolve a relative local path against the caller's cwd before changing directories.
+if [ -n "$source" ] && [[ ! "$source" =~ ^https?:// ]]; then
+  if [ ! -f "$source" ]; then
+    echo "spec file not found: $source" >&2
+    exit 1
+  fi
+  source="$(cd "$(dirname "$source")" && pwd)/$(basename "$source")"
+fi
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+
+target="$root/api/openapi.yaml"
+mkdir -p "$root/api"
+tmp="$(mktemp "$root/api/.openapi.yaml.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
+
+if [ -z "$source" ]; then
+  repo="https://github.com/GetStream/Agents"
+  commit="$(git ls-remote "$repo.git" refs/heads/main 2>/dev/null | awk 'NR==1 { print $1 }' || true)"
+  ref="${commit:-main}"
+  url="https://raw.githubusercontent.com/GetStream/Agents/$ref/acceleration/api/openapi.yaml"
+  echo "Fetching latest OpenAPI spec from $url"
+  curl -fsSL -o "$tmp" "$url"
+  mv "$tmp" "$target"
+elif [[ "$source" =~ ^https?:// ]]; then
+  echo "Fetching OpenAPI spec from $source"
+  curl -fsSL -o "$tmp" "$source"
+  mv "$tmp" "$target"
+else
+  echo "Copying OpenAPI spec from $source"
+  if [ "$source" != "$target" ]; then
+    cp "$source" "$tmp"
+    mv "$tmp" "$target"
+  fi
+fi
+
+if command -v cargo >/dev/null 2>&1; then
+  cargo run -q -p generate
+elif command -v docker >/dev/null 2>&1; then
+  docker run --rm -v "$root":/repo \
+    -v va-rust-cargo:/usr/local/cargo/registry \
+    -v va-rust-rustup:/usr/local/rustup \
+    -v va-rust-target:/repo/target \
+    -w /repo rust:1 cargo run -q -p generate
+else
+  echo "neither cargo nor docker found on PATH" >&2
+  exit 1
+fi

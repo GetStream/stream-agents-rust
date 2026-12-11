@@ -9,7 +9,15 @@ repository = "https://github.com/GetStream/stream-agents-rust"
 readme = "README.md"
 keywords = ["stream", "voice", "agents", "ai"]
 categories = ["api-bindings", "asynchronous"]
-exclude = ["generate/", ".sdk_update_log", "tests/"]
+exclude = [
+    "api/",
+    "generate/",
+    "scripts/",
+    ".github/",
+    ".sdk_update_log",
+    "AGENTS.md",
+    "tests/",
+]
 
 [workspace]
 members = [".", "generate"]
