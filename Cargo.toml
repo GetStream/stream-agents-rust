@@ -15,6 +15,7 @@ exclude = [
     "scripts/",
     ".github/",
     ".sdk_update_log",
+    ".spec-version",
     "AGENTS.md",
     "tests/",
 ]
