@@ -182,6 +182,37 @@ async fn a_session_is_opened_under_the_team_it_is_given_and_none_otherwise() {
 }
 
 #[tokio::test]
+async fn creating_a_session_keeps_the_callers_metadata() {
+    let server = Server::start().await;
+    server.route(
+        Method::POST,
+        "/v1/agents/sessions",
+        201,
+        session("order-42"),
+    );
+    let docs = server.client().agent("docs");
+    let request = types::CreateSessionRequest {
+        id: Some("order-42".into()),
+        title: Some("Order status".into()),
+        custom: [("ticket".into(), json!({"id": 42}))].into_iter().collect(),
+        incognito: Some(false),
+        ..Default::default()
+    };
+    let (_session, _socket) = opened(&server, async move {
+        docs.sessions
+            .create(request, stream_agents::Tools::new())
+            .await
+    })
+    .await;
+
+    assert_eq!(
+        server.request(Method::POST, "/v1/agents/sessions").body,
+        json!({"agent": "docs", "id": "order-42", "title": "Order status",
+               "custom": {"ticket": {"id": 42}}, "incognito": false})
+    );
+}
+
+#[tokio::test]
 async fn a_conversation_is_resumed_by_the_id_of_its_session() {
     let server = Server::start().await;
     server.route(Method::GET, "/v1/agents/sessions/s1", 200, session("s1"));

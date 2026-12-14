@@ -1,10 +1,22 @@
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+
+use tokio::sync::watch;
+
 use crate::client::Client;
 use crate::error::{Error, Result};
 use crate::operations::{ListResponseItemsQuery, ListResponsesQuery};
+use crate::session::SessionEvent;
 use crate::types;
 
 /// How many items are read per request while reading a whole conversation.
 const ITEM_PAGE: i64 = 200;
+
+/// A slow stream can fall behind, but never stalls tools or truncates the final answer.
+const REPLAY_EVENTS: usize = 4096;
+
+/// Limit the subscriptions a session keeps if the caller keeps asking without waiting.
+const PENDING_TURNS: usize = 256;
 
 /// A session's turns.
 ///
@@ -16,6 +28,7 @@ pub struct Responses {
     client: Client,
     session_id: String,
     pub items: Items,
+    turns: Option<Arc<Mutex<Turns>>>,
 }
 
 impl Responses {
@@ -24,13 +37,22 @@ impl Responses {
             items: Items::new(client.clone(), session_id, ""),
             client,
             session_id: session_id.into(),
+            turns: None,
+        }
+    }
+
+    pub(crate) fn watching(client: Client, session_id: &str, turns: Arc<Mutex<Turns>>) -> Self {
+        Self {
+            turns: Some(turns),
+            ..Self::new(client, session_id)
         }
     }
 
     /// Asks the agent something and names the turn it answers as.
     ///
-    /// It returns as soon as the agent has started answering, not when it has finished: a
-    /// model takes seconds, and the session's events are what watch it arrive.
+    /// It returns as soon as the agent has started answering, not when it has finished.
+    /// On a live session, use [`AgentResponse::text`] or [`AgentResponse::text_stream`] for
+    /// the answer. Ask one question at a time: socket events don't name the stored response.
     pub async fn create(&self, text: &str) -> Result<AgentResponse> {
         self.create_with(&types::CreateResponseRequest {
             text: text.into(),
@@ -63,12 +85,20 @@ impl Responses {
             request_id: answering.or_else(|| text_only.then(new_request_id)),
             ..request.clone()
         };
+        // The first event can beat the HTTP receipt.
+        let turn = self
+            .turns
+            .as_ref()
+            .map(|turns| turns.lock().expect("turns").subscribe());
         let created = self
             .client
             .create_response(&self.session_id, &request)
             .await?;
         Ok(AgentResponse {
-            items: Items::new(self.client.clone(), &created.session_id, &created.id),
+            items: Items {
+                turn,
+                ..Items::new(self.client.clone(), &created.session_id, &created.id)
+            },
             created,
         })
     }
@@ -108,7 +138,7 @@ impl Responses {
     }
 }
 
-/// One turn, and a way to read what it was made of.
+/// One turn, and a way to follow the answer or read what it was made of.
 #[derive(Debug, Clone)]
 pub struct AgentResponse {
     pub created: types::AgentResponse,
@@ -119,6 +149,255 @@ impl AgentResponse {
     /// The backend's id for this turn. Not the `turn_id` socket events carry.
     pub fn id(&self) -> &str {
         &self.created.id
+    }
+
+    /// Waits for the whole reply, including steps after tools. Also works after streaming.
+    pub async fn wait(&self) -> Result<FinalResponse> {
+        let mut receiver = self.receiver()?;
+        // The watcher drops the only sender at the end of the turn or session.
+        while receiver.changed().await.is_ok() {}
+        let turn = receiver.borrow();
+        if let Some(error) = turn.failure() {
+            return Err(error);
+        }
+        Ok(FinalResponse {
+            text: turn.text.clone(),
+            reasoning: turn.reasoning.clone(),
+            blocked: turn.blocked,
+            interrupted: turn.interrupted,
+            items: Items {
+                turn: None,
+                ..self.items.clone()
+            },
+        })
+    }
+
+    /// Waits for the full text, with a newline between non-empty steps.
+    pub async fn text(&self) -> Result<String> {
+        Ok(self.wait().await?.text)
+    }
+
+    /// Follows this reply from its first event, independently of [`crate::Session::next_event`].
+    /// A stream more than 4096 events behind returns an error. `wait` still has the full reply.
+    pub fn events(&self) -> Result<EventStream> {
+        Ok(EventStream {
+            receiver: self.receiver()?,
+            cursor: 0,
+            done: false,
+        })
+    }
+
+    /// Streams text deltas, or the final text of each step that sent no deltas.
+    pub fn text_stream(&self) -> Result<TextStream> {
+        Ok(TextStream {
+            events: self.events()?,
+            had_deltas: false,
+        })
+    }
+
+    fn receiver(&self) -> Result<watch::Receiver<Turn>> {
+        self.items.turn.clone().ok_or_else(|| {
+            Error::configuration(
+                "following a response requires a live session; open or resume one, or read response.items instead",
+            )
+        })
+    }
+}
+
+/// The settled answer to one question.
+#[derive(Debug, Clone)]
+pub struct FinalResponse {
+    pub text: String,
+    pub reasoning: String,
+    pub blocked: bool,
+    pub interrupted: bool,
+    pub items: Items,
+}
+
+/// Events for a single response, including intermediate tool steps.
+pub struct EventStream {
+    receiver: watch::Receiver<Turn>,
+    cursor: usize,
+    done: bool,
+}
+
+impl EventStream {
+    /// Reads the next event, reporting a failure once before the stream ends.
+    pub async fn next(&mut self) -> Option<Result<SessionEvent>> {
+        if self.done {
+            return None;
+        }
+        loop {
+            {
+                let turn = self.receiver.borrow_and_update();
+                if self.cursor < turn.first {
+                    self.done = true;
+                    return Some(Err(Error::Failed {
+                        operation: "session events".into(),
+                        message: "the response stream fell behind its event buffer".into(),
+                    }));
+                }
+                if let Some(event) = turn.events.get(self.cursor - turn.first) {
+                    self.cursor += 1;
+                    return Some(Ok(event.clone()));
+                }
+            }
+            if self.receiver.changed().await.is_err() {
+                self.done = true;
+                return self.receiver.borrow().failure().map(Err);
+            }
+        }
+    }
+}
+
+/// Text chunks for a single response.
+pub struct TextStream {
+    events: EventStream,
+    had_deltas: bool,
+}
+
+impl TextStream {
+    /// Reads the next chunk, or `None` at the end of the response.
+    pub async fn next(&mut self) -> Option<Result<String>> {
+        while let Some(event) = self.events.next().await {
+            let event = match event {
+                Ok(event) => event,
+                Err(error) => return Some(Err(error)),
+            };
+            if event.kind == "response_delta" && !event.text.is_empty() {
+                self.had_deltas = true;
+                return Some(Ok(event.text));
+            }
+            if event.kind == "responded" {
+                let had_deltas = std::mem::take(&mut self.had_deltas);
+                if !had_deltas && !event.text.is_empty() {
+                    return Some(Ok(event.text));
+                }
+            }
+        }
+        None
+    }
+}
+
+/// The socket reports replies in order, without the stored response id.
+#[derive(Debug, Default)]
+pub(crate) struct Turns {
+    pending: VecDeque<watch::Sender<Turn>>,
+    closed: bool,
+}
+
+impl Turns {
+    fn subscribe(&mut self) -> watch::Receiver<Turn> {
+        let (sender, receiver) = watch::channel(Turn::default());
+        // A refused or cancelled create and a dropped handle leave no readers.
+        self.pending.retain(|turn| !turn.is_closed());
+        if self.closed {
+            sender.send_modify(Turn::interrupt);
+        } else if self.pending.len() == PENDING_TURNS {
+            sender.send_modify(|turn| {
+                turn.error = Some("too many responses are waiting for this session".into());
+            });
+        } else {
+            self.pending.push_back(sender);
+        }
+        receiver
+    }
+
+    pub(crate) fn push(&mut self, event: &SessionEvent) {
+        while self.pending.front().is_some_and(watch::Sender::is_closed) {
+            self.pending.pop_front();
+        }
+        if let Some(sender) = self.pending.front() {
+            sender.send_modify(|turn| turn.push(event));
+            if matches!(event.kind.as_str(), "error" | "blocked" | "interrupted")
+                || (event.kind == "responded" && !event.pending_work)
+            {
+                self.pending.pop_front();
+            }
+        }
+    }
+
+    pub(crate) fn close(&mut self) {
+        self.closed = true;
+        for sender in self.pending.drain(..) {
+            sender.send_modify(Turn::interrupt);
+        }
+    }
+}
+
+#[derive(Default)]
+struct Turn {
+    events: VecDeque<SessionEvent>,
+    first: usize,
+    text: String,
+    deltas: String,
+    reasoning: String,
+    blocked: bool,
+    interrupted: bool,
+    error: Option<String>,
+}
+
+// Debugging a handle must not print the conversation or the model's reasoning.
+impl std::fmt::Debug for Turn {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Turn").finish_non_exhaustive()
+    }
+}
+
+impl Turn {
+    fn push(&mut self, event: &SessionEvent) {
+        match event.kind.as_str() {
+            "response_delta" => {
+                if event.frame.flag("replace") {
+                    self.deltas.clear();
+                }
+                self.deltas.push_str(&event.text);
+            }
+            "reasoning_delta" => self.reasoning.push_str(&event.text),
+            "responded" => {
+                if !event.text.is_empty() {
+                    self.deltas.clone_from(&event.text);
+                }
+                self.finish_step();
+                self.interrupted = event.interrupted;
+            }
+            "blocked" => {
+                self.finish_step();
+                self.blocked = true;
+            }
+            "interrupted" => self.interrupt(),
+            "error" => {
+                self.error = Some(event.error.clone());
+                return;
+            }
+            _ => {}
+        }
+        if self.events.len() == REPLAY_EVENTS {
+            self.events.pop_front();
+            self.first += 1;
+        }
+        self.events.push_back(event.clone());
+    }
+
+    fn interrupt(&mut self) {
+        self.finish_step();
+        self.interrupted = true;
+    }
+
+    fn finish_step(&mut self) {
+        if !self.deltas.is_empty() {
+            if !self.text.is_empty() {
+                self.text.push('\n');
+            }
+            self.text.push_str(&self.deltas);
+            self.deltas.clear();
+        }
+    }
+
+    fn failure(&self) -> Option<Error> {
+        self.error
+            .as_deref()
+            .map(|message| crate::router::failed("session events", Some(message)))
     }
 }
 
@@ -131,6 +410,8 @@ pub struct Items {
     client: Client,
     session_id: String,
     response_id: String,
+    // Keep AgentResponse constructible and destructurable with its two public fields.
+    turn: Option<watch::Receiver<Turn>>,
 }
 
 impl Items {
@@ -139,6 +420,7 @@ impl Items {
             client,
             session_id: session_id.into(),
             response_id: response_id.into(),
+            turn: None,
         }
     }
 

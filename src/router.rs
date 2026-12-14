@@ -398,7 +398,7 @@ async fn next_frame(receiver: &mut SocketReceiver) -> Option<Result<Frame>> {
     }
 }
 
-fn failed(operation: &str, said: Option<&str>) -> Error {
+pub(crate) fn failed(operation: &str, said: Option<&str>) -> Error {
     let message = said
         .filter(|said| !said.is_empty())
         .unwrap_or("the router gave no reason");

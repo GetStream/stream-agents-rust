@@ -342,6 +342,270 @@ async fn a_turn_is_created_and_read_back() {
 }
 
 #[tokio::test]
+async fn a_live_response_follows_tools_without_consuming_session_events() {
+    let server = Server::start().await;
+    let (session, mut socket) = open(&server, weather()).await;
+    server.route(
+        Method::POST,
+        "/v1/agents/sessions/s1/responses",
+        202,
+        response("r1", "s1"),
+    );
+    server.route(
+        Method::GET,
+        "/v1/agents/sessions/s1/responses/items",
+        200,
+        json!({"items": [item(0, "r1")], "has_more": false}),
+    );
+    let turn = session.responses.create("Weather in Oslo?").await.unwrap();
+    let mut chunks = turn.text_stream().unwrap();
+    let mut events = turn.events().unwrap();
+    socket
+        .send(json!({"type": "reasoning_delta", "text": "looking "}))
+        .await;
+    socket
+        .send(json!({"type": "response_delta", "text": "Checking"}))
+        .await;
+    // A chunk must arrive before the router finishes the step.
+    assert_eq!(soon(chunks.next()).await.unwrap().unwrap(), "Checking");
+    socket
+        .send(json!({"type": "responded", "text": "Checking.", "pending_work": true}))
+        .await;
+    socket
+        .send(json!({"type": "tool_started", "name": "weather"}))
+        .await;
+    socket
+        .send(json!({"type": "tool_call", "id": "w", "name": "weather",
+                       "arguments": "{\"city\":\"Oslo\"}"}))
+        .await;
+    assert_eq!(
+        socket.expect("tool_result").await["output"],
+        "sunny in Oslo"
+    );
+    socket
+        .send(json!({"type": "reasoning_delta", "text": "up"}))
+        .await;
+    socket
+        .send(json!({"type": "responded", "text": "Sunny!"}))
+        .await;
+    socket
+        .send(json!({"type": "heard", "text": "next question"}))
+        .await;
+
+    assert_eq!(soon(chunks.next()).await.unwrap().unwrap(), "Sunny!");
+    assert!(soon(chunks.next()).await.is_none());
+    let settled = soon(turn.wait()).await.unwrap();
+    assert_eq!(settled.text, "Checking.\nSunny!");
+    assert_eq!(settled.reasoning, "looking up");
+    assert!(!settled.blocked && !settled.interrupted);
+    assert_eq!(
+        soon(turn.clone().text()).await.unwrap(),
+        "Checking.\nSunny!"
+    );
+    assert_eq!(settled.items.all().await.unwrap()[0].response_id, "r1");
+    assert_eq!(
+        server
+            .request(Method::GET, "/v1/agents/sessions/s1/responses/items")
+            .query,
+        "response_id=r1&limit=200"
+    );
+
+    for kind in [
+        "reasoning_delta",
+        "response_delta",
+        "responded",
+        "tool_started",
+        "reasoning_delta",
+        "responded",
+    ] {
+        let event = soon(events.next()).await.unwrap().unwrap();
+        assert_eq!(event.kind, kind);
+        assert_eq!(soon(session.next_event()).await.unwrap(), event);
+    }
+    assert!(soon(events.next()).await.is_none());
+    assert_eq!(
+        soon(session.next_event()).await.unwrap().text,
+        "next question"
+    );
+}
+
+async fn soon<T>(future: impl Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(5), future)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_block_or_interruption_ends_only_that_response() {
+    let server = Server::start().await;
+    let (session, mut socket) = open(&server, Tools::new()).await;
+    server.route(
+        Method::POST,
+        "/v1/agents/sessions/s1/responses",
+        202,
+        response("", "s1"),
+    );
+
+    let blocked = session.responses.create("First").await.unwrap();
+    socket.send(json!({"type": "blocked"})).await;
+    let result = soon(blocked.wait()).await.unwrap();
+    assert!(result.blocked && !result.interrupted);
+
+    for last in [
+        json!({"type": "interrupted"}),
+        json!({"type": "responded", "interrupted": true}),
+    ] {
+        let turn = session.responses.create("Again").await.unwrap();
+        socket
+            .send(json!({"type": "response_delta", "text": "draft"}))
+            .await;
+        socket
+            .send(json!({"type": "response_delta", "text": "new", "replace": true}))
+            .await;
+        socket
+            .send(json!({"type": "response_delta", "text": " draft"}))
+            .await;
+        socket.send(last).await;
+        let result = soon(turn.wait()).await.unwrap();
+        assert_eq!(result.text, "new draft");
+        assert!(result.interrupted && !result.blocked);
+    }
+}
+
+#[tokio::test]
+async fn closing_the_socket_interrupts_an_unfinished_response() {
+    let server = Server::start().await;
+    let (session, mut socket) = open(&server, Tools::new()).await;
+    server.route(
+        Method::POST,
+        "/v1/agents/sessions/s1/responses",
+        202,
+        response("r1", "s1"),
+    );
+    let turn = session.responses.create("Hi").await.unwrap();
+    socket
+        .send(json!({"type": "response_delta", "text": "Half"}))
+        .await;
+    socket.close().await;
+    let result = soon(turn.wait()).await.unwrap();
+    assert_eq!(result.text, "Half");
+    assert!(result.interrupted && !result.blocked);
+}
+
+#[tokio::test]
+async fn a_router_error_reaches_waiters_and_each_stream_once() {
+    let server = Server::start().await;
+    let (session, mut socket) = open(&server, Tools::new()).await;
+    server.route(
+        Method::POST,
+        "/v1/agents/sessions/s1/responses",
+        202,
+        response("r1", "s1"),
+    );
+    let turn = session.responses.create("Hi").await.unwrap();
+    socket
+        .send(json!({"type": "error", "error": "provider timed out", "code": "upstream_error"}))
+        .await;
+    let mut events = turn.events().unwrap();
+    let mut chunks = turn.text_stream().unwrap();
+    for error in [
+        soon(turn.wait()).await.unwrap_err(),
+        soon(events.next()).await.unwrap().unwrap_err(),
+        soon(chunks.next()).await.unwrap().unwrap_err(),
+        soon(turn.text()).await.unwrap_err(),
+    ] {
+        assert!(matches!(error, Error::Failed { operation, message }
+                         if operation == "session events" && message == "provider timed out"));
+    }
+    assert!(soon(events.next()).await.is_none());
+    assert!(soon(chunks.next()).await.is_none());
+    assert_eq!(
+        soon(session.next_event()).await.unwrap().frame.text("code"),
+        "upstream_error"
+    );
+}
+
+#[tokio::test]
+async fn a_lagging_stream_fails_without_truncating_the_answer() {
+    let server = Server::start().await;
+    let (session, mut socket) = open(&server, Tools::new()).await;
+    server.route(
+        Method::POST,
+        "/v1/agents/sessions/s1/responses",
+        202,
+        response("r1", "s1"),
+    );
+    let turn = session
+        .responses
+        .create("Write a long answer")
+        .await
+        .unwrap();
+    let mut chunks = turn.text_stream().unwrap();
+    for _ in 0..4096 {
+        socket
+            .send(json!({"type": "response_delta", "text": "x"}))
+            .await;
+    }
+    socket.send(json!({"type": "responded"})).await;
+
+    assert_eq!(soon(turn.text()).await.unwrap(), "x".repeat(4096));
+    assert!(matches!(
+        soon(chunks.next()).await,
+        Some(Err(Error::Failed { .. }))
+    ));
+    assert!(soon(chunks.next()).await.is_none());
+}
+
+#[tokio::test]
+async fn successive_answers_do_not_share_events_even_if_the_first_stream_is_unread() {
+    let server = Server::start().await;
+    let (session, mut socket) = open(&server, Tools::new()).await;
+    for id in ["r1", "r2"] {
+        server.route(
+            Method::POST,
+            "/v1/agents/sessions/s1/responses",
+            202,
+            response(id, "s1"),
+        );
+    }
+    let mut first = session
+        .responses
+        .create("First")
+        .await
+        .unwrap()
+        .text_stream()
+        .unwrap();
+    let second = session.responses.create("Second").await.unwrap();
+    socket
+        .send(json!({"type": "responded", "text": "one"}))
+        .await;
+    socket
+        .send(json!({"type": "responded", "text": "two"}))
+        .await;
+
+    assert_eq!(soon(second.text()).await.unwrap(), "two");
+    assert_eq!(soon(first.next()).await.unwrap().unwrap(), "one");
+    assert!(soon(first.next()).await.is_none());
+}
+
+#[tokio::test]
+async fn a_response_created_without_a_socket_can_only_be_read_back() {
+    let server = Server::start().await;
+    server.route(
+        Method::POST,
+        "/v1/agents/sessions/s1/responses",
+        202,
+        response("r1", "s1"),
+    );
+    let responses = server.client().agent("docs").sessions.responses("s1");
+    let turn = responses.create("Hi").await.unwrap();
+    assert!(matches!(turn.wait().await, Err(Error::Configuration(_))));
+    assert!(matches!(turn.text().await, Err(Error::Configuration(_))));
+    assert!(matches!(turn.events(), Err(Error::Configuration(_))));
+    assert!(matches!(turn.text_stream(), Err(Error::Configuration(_))));
+}
+
+#[tokio::test]
 async fn every_text_question_carries_a_fresh_request_id_and_one_with_media_none() {
     let server = Server::start().await;
     let (session, _socket) = open(&server, Tools::new()).await;
