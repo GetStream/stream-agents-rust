@@ -10,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::client::{Client, segment};
 use crate::error::{Error, Result};
-use crate::responses::Responses;
+use crate::responses::{Responses, Turns};
 use crate::socket::{Frame, Incoming, SocketReceiver, SocketSender};
 use crate::stream::{Call, DEFAULT_CALL_TYPE};
 use crate::tool_call::{Holds, Line, ToolCallContext, to_run};
@@ -83,6 +83,7 @@ pub struct WatchOptions {
 #[derive(Default)]
 struct Shared {
     events: Mutex<VecDeque<SessionEvent>>,
+    turns: Arc<Mutex<Turns>>,
     arrived: Notify,
     running: Mutex<HashMap<String, AbortHandle>>,
     holds: Holds,
@@ -208,7 +209,7 @@ impl Session {
         ));
 
         Ok(Session {
-            responses: Responses::new(client.clone(), &created.id),
+            responses: Responses::watching(client.clone(), &created.id, shared.turns.clone()),
             voice: AtomicBool::new(!created.call_id.is_empty()),
             created,
             client: client.clone(),
@@ -636,8 +637,10 @@ async fn watch_socket(
                 if kind == "tool_held" {
                     shared.holds.answer(frame.text("id"), true);
                 }
+                let event = SessionEvent::of(frame);
+                shared.turns.lock().expect("turns").push(&event);
                 let mut events = shared.events.lock().expect("events");
-                events.push_back(SessionEvent::of(frame));
+                events.push_back(event);
                 if events.len() > BUFFERED_EVENTS {
                     events.pop_front();
                 }
@@ -647,6 +650,7 @@ async fn watch_socket(
         }
     }
 
+    shared.turns.lock().expect("turns").close();
     sender.close().await;
     for (_, running) in shared.running.lock().expect("tools").drain() {
         running.abort();

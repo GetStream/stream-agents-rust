@@ -326,6 +326,32 @@ let agent = Agent::new("jean").harness(Harness {
 The harness is part of the agent's config, never of a session: `sync` stores it, and every
 session opened from the config runs it.
 
+## Following a reply
+
+```rust
+use serde_json::json;
+use stream_agents::{Tools, types};
+
+let mut request = types::CreateSessionRequest {
+    title: Some("Order status".into()),
+    ..Default::default()
+};
+request.custom.insert("ticket".into(), json!(42));
+let session = api.agent("support").sessions.create(request, Tools::new()).await?;
+let reply = session.responses.create("Has my order shipped?").await?;
+let mut chunks = reply.text_stream()?;
+while let Some(chunk) = chunks.next().await {
+    print!("{}", chunk?);
+}
+let result = reply.wait().await?;
+```
+
+`reply.text().await?` gives just the full text. `wait` also returns reasoning, `blocked`,
+`interrupted` and the turn's `items`. Both work after streaming. `reply.events()?` follows
+the same reply through tool calls without consuming `session.next_event()`. Ask one question
+at a time: socket events don't carry the stored response ID. Without a live session, use
+`reply.items` to read the recorded answer.
+
 ## Reading conversations back
 
 ```rust

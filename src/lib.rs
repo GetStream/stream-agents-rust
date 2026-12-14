@@ -49,7 +49,9 @@ pub use knowledge::Knowledge;
 pub use limits::{Limit, LimitFilter, Reset, SpendLimits, Target};
 pub use logging::{Level, Logging};
 pub use operations::*;
-pub use responses::{AgentResponse, Items, ResponseRef, Responses};
+pub use responses::{
+    AgentResponse, EventStream, FinalResponse, Items, ResponseRef, Responses, TextStream,
+};
 pub use router::{Ask, Audio, Completions, Recording, Router, SAMPLE_RATE, Transcriber, Voice};
 pub use session::{Participant, Session, SessionEvent, WatchOptions};
 pub use sessions::{AgentRef, Memories, Query, Sessions};
