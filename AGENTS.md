@@ -34,16 +34,10 @@ Docker.
 ## The spec
 
 `api/openapi.yaml` is a copy of `acceleration/api/openapi.yaml` in GetStream/Agents. Never edit
-it by hand, and never edit `src/types.rs` or `src/operations.rs`. Update the spec and regenerate
-both with `scripts/update-spec`:
-
-```bash
-scripts/update-spec                           # latest spec from GetStream/Agents (main)
-scripts/update-spec https://.../openapi.yaml  # from an HTTP(S) URL
-scripts/update-spec /path/to/openapi.yaml     # from a local file
-```
-
-Commit `api/openapi.yaml`, `src/types.rs`, and `src/operations.rs` together.
+it by hand, and never edit `src/types.rs` or `src/operations.rs`. Run `scripts/update-spec <tag>`
+with a router tag (`accelerate-vX.Y.Z`). The script writes `api/openapi.yaml` and `.spec-version`
+(the tag and its commit), and regenerates `src/types.rs` and `src/operations.rs`. Commit all four
+files together.
 
 ## Dependencies
 

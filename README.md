@@ -588,12 +588,11 @@ cargo-docker run -q -p generate -- --check               # what CI runs
 
 The generated files are committed. `api/openapi.yaml` is a copy of the router's
 [acceleration/api/openapi.yaml](https://github.com/GetStream/Agents/blob/main/acceleration/api/openapi.yaml).
-Update the spec and regenerate with `scripts/update-spec`:
+To take the spec of a router release, run the script with its tag. The script writes
+`api/openapi.yaml` and `.spec-version` (the tag and its commit), and regenerates the client:
 
 ```bash
-scripts/update-spec                           # latest spec from GetStream/Agents (main)
-scripts/update-spec https://.../openapi.yaml  # download from an HTTP(S) URL
-scripts/update-spec /path/to/openapi.yaml     # copy from a local file
+scripts/update-spec accelerate-vX.Y.Z
 ```
 
 The live suite talks to a running router and skips without one:
