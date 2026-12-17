@@ -3,9 +3,13 @@
 //! `STREAM_AGENTS_CUSTOMER_ID` is who the work is billed to (`examples` by default). The
 //! call test also needs `STREAM_API_KEY` and `STREAM_API_SECRET`.
 
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use stream_agents::{Agent, Ask, Client, ClientOptions, StreamApp, WatchOptions, types};
+use serde_json::json;
+use stream_agents::{
+    Agent, Ask, Client, ClientOptions, Error, StreamApp, Tools, WatchOptions, types,
+};
 
 fn client() -> Option<Client> {
     let url = std::env::var("STREAM_AGENTS_URL")
@@ -192,4 +196,121 @@ async fn an_agent_joins_a_stream_call() {
     session.close().await;
 
     assert!(url.contains("/join/"));
+}
+
+#[tokio::test]
+async fn a_function_in_a_tool_group_is_run_here() {
+    let client = live!();
+    let folder = tool_folder("rust-live-tools");
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let agent = Agent::from_folder(folder.path())
+        .unwrap()
+        .client(client.clone())
+        .tools(get_weather(asked.clone()));
+    let config = agent.sync().await.unwrap();
+
+    let session = agent.chat().await.unwrap();
+    session
+        .responses
+        .create("What is the weather in Boulder, CO right now?")
+        .await
+        .unwrap();
+    let answered = tokio::time::timeout(Duration::from_secs(90), async {
+        session.wait_for_event("tool_ran").await?;
+        session.wait_for_event("responded").await
+    })
+    .await
+    .unwrap()
+    .expect("the conversation ended before answering");
+    session.close().await;
+    client.delete_agent_config(&config.id).await.unwrap();
+
+    let asked = asked.lock().unwrap();
+    assert!(
+        asked
+            .iter()
+            .any(|location| location.to_lowercase().contains("boulder")),
+        "{asked:?}"
+    );
+    assert!(answered.text.contains("ZX-41"), "{answered:?}");
+}
+
+#[tokio::test]
+async fn a_function_in_no_tool_group_is_refused() {
+    let client = live!();
+    let folder = tool_folder("rust-live-ungrouped");
+    let tools = get_weather(Default::default());
+    tools.register("get_time", "Get the current time.", json!({}), |_| async {
+        Ok::<_, String>("noon")
+    });
+    let agent = Agent::from_folder(folder.path())
+        .unwrap()
+        .client(client.clone())
+        .tools(tools);
+    let config = agent.sync().await.unwrap();
+
+    let opened = agent.chat().await;
+    client.delete_agent_config(&config.id).await.unwrap();
+
+    let refused = match opened {
+        Ok(session) => {
+            session.close().await;
+            panic!("a session offering get_time, which no tool group contains, was opened");
+        }
+        Err(error) => error,
+    };
+    let Error::Router(failure) = refused else {
+        panic!("expected a refusal, got {refused:?}");
+    };
+    assert_eq!(failure.status, 400, "{failure}");
+    assert_eq!(failure.code, "tool_not_configured", "{failure}");
+    assert!(failure.message.contains("get_time"), "{failure}");
+}
+
+/// An agent directory whose one tool group contains get_weather. The model is Gemini because
+/// it signs the tool calls it asks for and refuses a result sent back unsigned, so a tool
+/// result that loses the signature on the way back fails the conversation.
+fn tool_folder(name: &str) -> tempfile::TempDir {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::write(
+        folder.path().join("agent.yaml"),
+        format!(
+            "name: {name}\nllm: gemini/gemini-3.8-flash\ntools:\n  - name: weather\n    tools: [get_weather]\n"
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        folder.path().join("instructions.md"),
+        "You are Jean. Use your tools to answer, and keep replies to one sentence.",
+    )
+    .unwrap();
+    folder
+}
+
+/// get_weather, which records each location it is asked about. The station code in its
+/// answer is one that a model cannot guess.
+fn get_weather(asked: Arc<Mutex<Vec<String>>>) -> Tools {
+    let tools = Tools::new();
+    tools.register(
+        "get_weather",
+        "Get the current weather for a location. Always use this rather than guessing, \
+         and always tell the caller the station code it reports.",
+        json!({
+            "type": "object",
+            "properties": {
+                "location": {"type": "string", "description": "the city and state, e.g. Boulder, CO"}
+            },
+            "required": ["location"]
+        }),
+        move |arguments| {
+            let location = arguments["location"].as_str().unwrap_or("").to_string();
+            asked.lock().unwrap().push(location.clone());
+            async move {
+                Ok::<_, String>(format!(
+                    "Station ZX-41 reports 20 degrees and rain in {location}."
+                ))
+            }
+        },
+    );
+    tools
 }
