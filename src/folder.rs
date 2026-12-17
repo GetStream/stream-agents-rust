@@ -566,7 +566,9 @@ const TOOL_OUTPUT_RETENTION_FORM: &str =
 
 /// The groups of SDK functions that the agent can call. The old tools mapping is refused, and
 /// the refusal tells where each of its settings moved. This code checks only the form. The
-/// router checks the range of output_retention and the names that two groups use.
+/// router checks the range of output_retention and the names that two groups use. It also
+/// checks the definitions: each name is in the group's tools, one definition for each name, the
+/// lengths of the texts and of parameters, and an approval title that is not blank.
 fn tool_groups(value: &Yaml) -> std::result::Result<Option<Vec<types::ToolGroup>>, String> {
     let items = match value {
         Yaml::Null => return Ok(None),
@@ -588,15 +590,17 @@ fn tool_group(item: &Yaml) -> std::result::Result<types::ToolGroup, String> {
         return Err("a tool group is a mapping with a name and its tools".into());
     };
     let field = |key: &str| fields.get(&Yaml::String(key.into()));
-    let mut unknown: Vec<String> = fields
-        .keys()
-        .map(|key| scalar(key).unwrap_or_default())
-        .filter(|key| !["name", "tools", "loading", "output_retention"].contains(&key.as_str()))
-        .collect();
-    unknown.sort();
-    if let Some(key) = unknown.first() {
-        return Err(format!("unknown tool group setting: {key}"));
-    }
+    unknown_setting(
+        fields,
+        &[
+            "name",
+            "tools",
+            "loading",
+            "output_retention",
+            "definitions",
+        ],
+        "tool group",
+    )?;
     let name = match field("name") {
         None | Some(Yaml::Null) => return Err("a tool group needs a name".into()),
         Some(Yaml::String(name)) if name.is_empty() => {
@@ -646,13 +650,178 @@ fn tool_group(item: &Yaml) -> std::result::Result<types::ToolGroup, String> {
             ));
         }
     };
+    let definitions = tool_definitions(&name, field("definitions"))?;
     Ok(types::ToolGroup {
         name,
         tools,
         loading,
         output_retention,
-        ..Default::default()
+        definitions,
     })
+}
+
+/// Refuses the first key of a mapping, in ordinal order, that is not in `keys`.
+fn unknown_setting(
+    fields: &yaml_rust2::yaml::Hash,
+    keys: &[&str],
+    label: &str,
+) -> std::result::Result<(), String> {
+    let mut unknown: Vec<String> = fields
+        .keys()
+        .map(|key| scalar(key).unwrap_or_default())
+        .filter(|key| !keys.contains(&key.as_str()))
+        .collect();
+    unknown.sort();
+    match unknown.first() {
+        Some(key) => Err(format!("unknown {label} setting: {key}")),
+        None => Ok(()),
+    }
+}
+
+/// True for a setting that is left out, null or empty text, which all mean not set.
+fn unset(value: Option<&Yaml>) -> bool {
+    matches!(value, None | Some(Yaml::Null))
+        || matches!(value, Some(Yaml::String(text)) if text.is_empty())
+}
+
+fn tool_definitions(
+    group: &str,
+    value: Option<&Yaml>,
+) -> std::result::Result<Option<Vec<types::ToolDefinition>>, String> {
+    match value {
+        _ if unset(value) => Ok(None),
+        Some(Yaml::Array(items)) if items.is_empty() => Ok(None),
+        Some(Yaml::Array(items)) => items
+            .iter()
+            .map(|item| tool_definition(group, item))
+            .collect::<std::result::Result<_, _>>()
+            .map(Some),
+        _ => Err(format!(
+            "tool group \"{group}\": definitions must be a list, one mapping for each function"
+        )),
+    }
+}
+
+fn tool_definition(group: &str, item: &Yaml) -> std::result::Result<types::ToolDefinition, String> {
+    let Yaml::Hash(fields) = item else {
+        return Err(format!(
+            "tool group \"{group}\": a tool definition is a mapping with a name and a description"
+        ));
+    };
+    let field = |key: &str| fields.get(&Yaml::String(key.into()));
+    unknown_setting(
+        fields,
+        &[
+            "name",
+            "description",
+            "parameters",
+            "display_title",
+            "approval",
+        ],
+        "tool definition",
+    )?;
+    let name = field("name")
+        .and_then(scalar)
+        .filter(|name| !name.is_empty())
+        .ok_or(format!(
+            "tool group \"{group}\": a tool definition needs a name"
+        ))?;
+    let description = definition_text(field("description"), &name, "description")?;
+    let display_title = definition_text(field("display_title"), &name, "display_title")?;
+    let parameters = match field("parameters") {
+        value if unset(value) => serde_json::Map::new(),
+        Some(Yaml::Hash(schema)) => object(schema),
+        _ => {
+            return Err(format!(
+                "tool definition \"{name}\": parameters must be a JSON Schema object, such as {{type: object}}"
+            ));
+        }
+    };
+    let approval = match field("approval") {
+        value if unset(value) => None,
+        Some(Yaml::Hash(approval)) => {
+            unknown_setting(
+                approval,
+                &[
+                    "title",
+                    "message",
+                    "reason_argument",
+                    "allow_title",
+                    "decline_title",
+                ],
+                "approval",
+            )?;
+            let text = |key: &str| {
+                definition_text(
+                    approval.get(&Yaml::String(key.into())),
+                    &name,
+                    &format!("approval {key}"),
+                )
+            };
+            Some(types::SessionToolApproval {
+                title: text("title")?.unwrap_or_default(),
+                message: text("message")?,
+                reason_argument: text("reason_argument")?,
+                allow_title: text("allow_title")?,
+                decline_title: text("decline_title")?,
+            })
+        }
+        _ => {
+            return Err(format!(
+                "tool definition \"{name}\": approval must be a mapping with a title"
+            ));
+        }
+    };
+    Ok(types::ToolDefinition {
+        description: description.unwrap_or_default(),
+        display_title,
+        parameters,
+        approval,
+        name,
+    })
+}
+
+/// The text of a scalar setting of a tool definition, or `None` when it is not set.
+fn definition_text(
+    value: Option<&Yaml>,
+    definition: &str,
+    label: &str,
+) -> std::result::Result<Option<String>, String> {
+    match value {
+        None => Ok(None),
+        Some(value) => scalar(value)
+            .map(|text| (!text.is_empty()).then_some(text))
+            .ok_or(format!(
+                "tool definition \"{definition}\": {label} must be text"
+            )),
+    }
+}
+
+/// A YAML node as JSON, with the types that yaml-rust2 gave its scalars. `.inf` and `.nan`
+/// have no JSON number, so they are sent as their text.
+fn json(value: &Yaml) -> serde_json::Value {
+    use serde_json::Value;
+    match value {
+        Yaml::Hash(fields) => Value::Object(object(fields)),
+        Yaml::Array(items) => Value::Array(items.iter().map(json).collect()),
+        Yaml::Boolean(flag) => Value::Bool(*flag),
+        Yaml::Integer(number) => Value::from(*number),
+        Yaml::Real(text) => text
+            .parse::<f64>()
+            .ok()
+            .and_then(serde_json::Number::from_f64)
+            .map_or_else(|| Value::String(text.clone()), Value::Number),
+        Yaml::String(text) => Value::String(text.clone()),
+        _ => Value::Null,
+    }
+}
+
+/// A YAML mapping as a JSON object, each key as its text.
+fn object(fields: &yaml_rust2::yaml::Hash) -> serde_json::Map<String, serde_json::Value> {
+    fields
+        .iter()
+        .map(|(key, value)| (scalar(key).unwrap_or_default(), json(value)))
+        .collect()
 }
 
 /// `^[a-z][a-z0-9_-]{0,62}$`, the router's pattern for a tool group's name.

@@ -871,10 +871,6 @@ fn a_tool_group_that_cannot_be_read_is_refused_with_its_reason() {
             "tools:\n  - name: orders\n    tools: [a]\n    foo: 1\n",
             "unknown tool group setting: foo",
         ),
-        (
-            "tools:\n  - name: orders\n    tools: [a]\n    definitions: []\n",
-            "unknown tool group setting: definitions",
-        ),
         ("tools:\n  - tools: [a]\n", "a tool group needs a name"),
         (
             "tools:\n  - name: Orders\n    tools: [a]\n",
@@ -985,6 +981,222 @@ fn an_output_retention_of_the_right_form_loads() {
 
         assert_eq!(groups[0].output_retention.as_deref(), Some(retention));
     }
+}
+
+const DEFINITIONS_OF: &str =
+    "name: jean\ntools:\n  - name: device\n    tools: [get_location]\n    definitions:";
+const ITEM: &str = "\n      - ";
+
+/// Every SDK refuses these rows with the same reasons.
+#[test]
+fn a_tool_definition_that_cannot_be_read_is_refused_with_its_reason() {
+    for (definitions, reason) in [
+        (
+            " get_location".to_string(),
+            "tool group \"device\": definitions must be a list, one mapping for each function",
+        ),
+        (
+            " {name: get_location}".to_string(),
+            "tool group \"device\": definitions must be a list, one mapping for each function",
+        ),
+        (
+            format!("{ITEM}get_location"),
+            "tool group \"device\": a tool definition is a mapping with a name and a description",
+        ),
+        (
+            format!("{ITEM}~"),
+            "tool group \"device\": a tool definition is a mapping with a name and a description",
+        ),
+        (
+            format!("{ITEM}{{name: get_location, summary: Where.}}"),
+            "unknown tool definition setting: summary",
+        ),
+        (
+            format!("{ITEM}{{name: get_location, zeta: 1, beta: 2}}"),
+            "unknown tool definition setting: beta",
+        ),
+        (
+            format!("{ITEM}{{description: Where.}}"),
+            "tool group \"device\": a tool definition needs a name",
+        ),
+        (
+            format!("{ITEM}{{name: \"\", description: Where.}}"),
+            "tool group \"device\": a tool definition needs a name",
+        ),
+        (
+            format!("{ITEM}{{name: ~, description: Where.}}"),
+            "tool group \"device\": a tool definition needs a name",
+        ),
+        (
+            format!("{ITEM}{{name: [a], description: Where.}}"),
+            "tool group \"device\": a tool definition needs a name",
+        ),
+        (
+            format!("{ITEM}{{name: get_location, description: [a]}}"),
+            "tool definition \"get_location\": description must be text",
+        ),
+        (
+            format!("{ITEM}{{name: get_location, display_title: {{a: b}}}}"),
+            "tool definition \"get_location\": display_title must be text",
+        ),
+        (
+            format!("{ITEM}{{name: get_location, parameters: object}}"),
+            "tool definition \"get_location\": parameters must be a JSON Schema object, such as {type: object}",
+        ),
+        (
+            format!("{ITEM}{{name: get_location, parameters: [a]}}"),
+            "tool definition \"get_location\": parameters must be a JSON Schema object, such as {type: object}",
+        ),
+        (
+            format!("{ITEM}{{name: get_location, approval: Share it}}"),
+            "tool definition \"get_location\": approval must be a mapping with a title",
+        ),
+        (
+            format!("{ITEM}{{name: get_location, approval: {{title: Share it, button: Yes}}}}"),
+            "unknown approval setting: button",
+        ),
+        (
+            format!("{ITEM}{{name: get_location, approval: {{title: [a]}}}}"),
+            "tool definition \"get_location\": approval title must be text",
+        ),
+    ] {
+        let error = tool_groups(&format!("{DEFINITIONS_OF}{definitions}\n")).unwrap_err();
+
+        assert!(
+            error.ends_with(&format!("agent.yaml: {reason}")),
+            "{definitions:?} gave the error {error:?}. Expected: {reason:?}"
+        );
+    }
+}
+
+#[test]
+fn each_approval_text_that_is_not_text_is_refused() {
+    for key in ["message", "reason_argument", "allow_title", "decline_title"] {
+        for value in ["[a]", "{a: b}"] {
+            let error = tool_groups(&format!(
+                "{DEFINITIONS_OF}{ITEM}{{name: get_location, approval: {{title: Share?, {key}: {value}}}}}\n"
+            ))
+            .unwrap_err();
+
+            let reason = format!("tool definition \"get_location\": approval {key} must be text");
+            assert!(
+                error.ends_with(&format!("agent.yaml: {reason}")),
+                "{key}: {value} gave the error {error:?}. Expected: {reason:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_empty_definitions_list_is_left_out() {
+    for definitions in [" []", " ~", "", " \"\""] {
+        let groups = tool_groups(&format!("{DEFINITIONS_OF}{definitions}\n"))
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(groups[0].definitions, None, "{definitions:?}");
+    }
+}
+
+#[test]
+fn tool_definition_texts_are_read_as_written() {
+    let groups = tool_groups(&format!(
+        "{DEFINITIONS_OF}{ITEM}name: get_location\n        description: Where the person is.\n        display_title: Checking your location\n        approval: {{title: Share your location?, message: Only your city., reason_argument: purpose, allow_title: Share, decline_title: Not now}}{ITEM}{{name: 7, description: 42}}\n"
+    ))
+    .unwrap()
+    .unwrap();
+
+    assert_eq!(
+        groups[0].definitions,
+        Some(vec![
+            types::ToolDefinition {
+                name: "get_location".into(),
+                description: "Where the person is.".into(),
+                display_title: Some("Checking your location".into()),
+                approval: Some(types::SessionToolApproval {
+                    title: "Share your location?".into(),
+                    message: Some("Only your city.".into()),
+                    reason_argument: Some("purpose".into()),
+                    allow_title: Some("Share".into()),
+                    decline_title: Some("Not now".into()),
+                }),
+                ..Default::default()
+            },
+            types::ToolDefinition {
+                name: "7".into(),
+                description: "42".into(),
+                ..Default::default()
+            },
+        ])
+    );
+}
+
+#[test]
+fn a_tool_definition_setting_with_no_value_is_left_out() {
+    let groups = tool_groups(&format!(
+        "{DEFINITIONS_OF}{ITEM}name: get_location\n        description: \"\"\n        display_title: ~\n        parameters:\n        approval:{ITEM}{{name: list_events, parameters: \"\", approval: \"\"}}{ITEM}{{name: find_place, approval: {{}}}}\n"
+    ))
+    .unwrap()
+    .unwrap();
+
+    assert_eq!(
+        groups[0].definitions,
+        Some(vec![
+            types::ToolDefinition {
+                name: "get_location".into(),
+                ..Default::default()
+            },
+            types::ToolDefinition {
+                name: "list_events".into(),
+                ..Default::default()
+            },
+            types::ToolDefinition {
+                name: "find_place".into(),
+                approval: Some(types::SessionToolApproval::default()),
+                ..Default::default()
+            },
+        ])
+    );
+}
+
+#[test]
+fn parameters_have_their_yaml_types() {
+    let groups = tool_groups(&format!(
+        "{DEFINITIONS_OF}{ITEM}name: get_location\n        parameters:\n          n: ~\n          e:\n          b1: true\n          b2: FALSE\n          i: 42\n          neg: -3\n          o: 0o17\n          h: 0x1F\n          f: 1.5\n          x: 1e3\n          d: .5\n          s1: \"7\"\n          s2: !!str true\n          s3: yes\n          s4: on\n          s5: 0xwallet\n          list: [1, a, true]\n          nested: {{k: v}}\n          7: seven\n          inf: .inf\n          big: 99999999999999999999\n"
+    ))
+    .unwrap()
+    .unwrap();
+
+    let definitions = groups[0].definitions.clone().unwrap();
+    assert_eq!(
+        serde_json::Value::Object(definitions[0].parameters.clone()),
+        serde_json::json!({
+            "n": null, "e": null, "b1": true, "b2": false, "i": 42, "neg": -3, "o": 15, "h": 31,
+            "f": 1.5, "x": 1000.0, "d": 0.5, "s1": "7", "s2": "true", "s3": "yes", "s4": "on",
+            "s5": "0xwallet", "list": [1, "a", true], "nested": {"k": "v"}, "7": "seven",
+            "inf": ".inf", "big": 1e20,
+        })
+    );
+}
+
+#[test]
+fn tool_definitions_that_use_an_alias_load() {
+    let groups = tool_groups(&format!(
+        "{DEFINITIONS_OF}{ITEM}name: get_location\n        description: &d Where.\n        parameters: &p {{type: object, required: [purpose]}}\n        approval: &a {{title: Share?}}{ITEM}name: list_events\n        description: *d\n        parameters: *p\n        approval: *a\n"
+    ))
+    .unwrap()
+    .unwrap();
+
+    let definitions = groups[0].definitions.clone().unwrap();
+    assert_eq!(
+        serde_json::to_value(&definitions[1]).unwrap(),
+        serde_json::json!({
+            "name": "list_events",
+            "description": "Where.",
+            "parameters": {"type": "object", "required": ["purpose"]},
+            "approval": {"title": "Share?"},
+        })
+    );
 }
 
 #[test]
