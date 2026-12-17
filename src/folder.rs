@@ -158,8 +158,8 @@ pub struct Settings {
     /// removes them.
     pub connectors: Option<Vec<ConnectorSettings>>,
     /// The groups of SDK functions that the agent can call. This is `None` when agent.yaml has
-    /// no tools setting. Then the stored groups do not change. This is empty when agent.yaml
-    /// contains no groups. Then the router removes the stored groups.
+    /// no tools setting or a null one. Then the stored groups do not change. This is empty for
+    /// `tools: []`. Then the router removes the stored groups.
     pub tools: Option<Vec<types::ToolGroup>>,
     pub keyterms: Vec<String>,
     pub tags: BTreeMap<String, String>,
