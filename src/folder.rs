@@ -566,9 +566,10 @@ const TOOL_OUTPUT_RETENTION_FORM: &str =
 
 /// The groups of SDK functions that the agent can call. The old tools mapping is refused, and
 /// the refusal tells where each of its settings moved. This code checks only the form. The
-/// router checks the range of output_retention and the names that two groups use. It also
-/// checks the definitions: each name is in the group's tools, one definition for each name, the
-/// lengths of the texts and of parameters, and an approval title that is not blank.
+/// router checks the range of output_retention and the names that two groups use. The router
+/// also checks the definitions. Each name must be in the tools of the group, with one definition
+/// for each name. The router checks the length of the texts and of the parameters, and that an
+/// approval title is not blank.
 fn tool_groups(value: &Yaml) -> std::result::Result<Option<Vec<types::ToolGroup>>, String> {
     let items = match value {
         Yaml::Null => return Ok(None),
@@ -590,7 +591,7 @@ fn tool_group(item: &Yaml) -> std::result::Result<types::ToolGroup, String> {
         return Err("a tool group is a mapping with a name and its tools".into());
     };
     let field = |key: &str| fields.get(&Yaml::String(key.into()));
-    unknown_setting(
+    refuse_unknown_setting(
         fields,
         &[
             "name",
@@ -661,7 +662,7 @@ fn tool_group(item: &Yaml) -> std::result::Result<types::ToolGroup, String> {
 }
 
 /// Refuses the first key of a mapping, in ordinal order, that is not in `keys`.
-fn unknown_setting(
+fn refuse_unknown_setting(
     fields: &yaml_rust2::yaml::Hash,
     keys: &[&str],
     label: &str,
@@ -709,7 +710,7 @@ fn tool_definition(group: &str, item: &Yaml) -> std::result::Result<types::ToolD
         ));
     };
     let field = |key: &str| fields.get(&Yaml::String(key.into()));
-    unknown_setting(
+    refuse_unknown_setting(
         fields,
         &[
             "name",
@@ -740,7 +741,7 @@ fn tool_definition(group: &str, item: &Yaml) -> std::result::Result<types::ToolD
     let approval = match field("approval") {
         value if unset(value) => None,
         Some(Yaml::Hash(approval)) => {
-            unknown_setting(
+            refuse_unknown_setting(
                 approval,
                 &[
                     "title",
@@ -781,7 +782,8 @@ fn tool_definition(group: &str, item: &Yaml) -> std::result::Result<types::ToolD
     })
 }
 
-/// The text of a scalar setting of a tool definition, or `None` when it is not set.
+/// Returns the text of a scalar setting of a tool definition, or `None` when the setting is not
+/// set.
 fn definition_text(
     value: Option<&Yaml>,
     definition: &str,
@@ -797,8 +799,8 @@ fn definition_text(
     }
 }
 
-/// A YAML node as JSON, with the types that yaml-rust2 gave its scalars. `.inf` and `.nan`
-/// have no JSON number, so they are sent as their text.
+/// Converts a YAML node to JSON. The JSON values have the types that yaml-rust2 gives to the
+/// scalars. `.inf` and `.nan` have no JSON number, so this function converts them to their text.
 fn json(value: &Yaml) -> serde_json::Value {
     use serde_json::Value;
     match value {

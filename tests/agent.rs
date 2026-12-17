@@ -1363,11 +1363,11 @@ tools:
     );
 }
 
-/// The generated types leave out an empty parameters object, and send a missing description
-/// and a missing approval title as empty text, as Go does. The router refuses both blank values.
+/// The serialization of the generated types leaves out an empty parameters object. It writes a
+/// missing description and a missing approval title as empty text. The Go SDK does the same. The
+/// router refuses an empty description and an empty approval title.
 #[tokio::test]
-async fn an_empty_parameters_object_and_an_empty_approval_are_sent_as_the_generated_types_write_them()
- {
+async fn an_empty_parameters_object_and_an_empty_approval_are_sent_in_the_generated_form() {
     let server = Server::start().await;
 
     let body = synced_connectors(
