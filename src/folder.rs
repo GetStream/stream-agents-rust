@@ -157,9 +157,9 @@ pub struct Settings {
     /// nothing, which leaves the bindings stored; empty when the file lists none, which
     /// removes them.
     pub connectors: Option<Vec<ConnectorSettings>>,
-    /// The groups of SDK functions the agent may call. `None` when the declaration says
-    /// nothing, which leaves the groups stored; empty when the file lists none, which removes
-    /// them.
+    /// The groups of SDK functions that the agent can call. This is `None` when agent.yaml has
+    /// no tools setting. Then the stored groups do not change. This is empty when agent.yaml
+    /// contains no groups. Then the router removes the stored groups.
     pub tools: Option<Vec<types::ToolGroup>>,
     pub keyterms: Vec<String>,
     pub tags: BTreeMap<String, String>,
@@ -564,9 +564,9 @@ const TOOL_GROUP_NAME_FORM: &str =
 const TOOL_OUTPUT_RETENTION_FORM: &str =
     "output_retention is none, a number of hours such as 12h, or a number of days such as 30d";
 
-/// The groups of SDK functions the agent may call. The mapping tools was before groups is
-/// refused with where each of its settings went. Only the form is checked here: the range of
-/// output_retention, and names used twice, are the router's to refuse.
+/// The groups of SDK functions that the agent can call. The old tools mapping is refused, and
+/// the refusal tells where each of its settings moved. This code checks only the form. The
+/// router checks the range of output_retention and the names that two groups use.
 fn tool_groups(value: &Yaml) -> std::result::Result<Option<Vec<types::ToolGroup>>, String> {
     let items = match value {
         Yaml::Null => return Ok(None),
@@ -672,7 +672,8 @@ fn is_output_retention(text: &str) -> bool {
         })
 }
 
-/// `, not "<value>"` for a scalar a refusal names; nothing for a list or a mapping.
+/// Returns `, not "<value>"` for a scalar in a refusal. Returns empty text for a list or a
+/// mapping.
 fn not_this(value: &Yaml) -> String {
     scalar(value)
         .map(|shown| format!(", not \"{shown}\""))

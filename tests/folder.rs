@@ -846,7 +846,7 @@ fn tool_groups(declaration: &str) -> Result<Option<Vec<types::ToolGroup>>, Strin
         .map_err(|error| error.to_string())
 }
 
-/// The same rows, with the same reasons, as in every other SDK.
+/// Every SDK refuses these rows with the same reasons.
 #[test]
 fn a_tool_group_that_cannot_be_read_is_refused_with_its_reason() {
     for (declaration, reason) in [
@@ -937,7 +937,7 @@ fn a_tool_group_that_cannot_be_read_is_refused_with_its_reason() {
 
         assert!(
             error.ends_with(&format!("agent.yaml: {reason}")),
-            "{declaration:?} was refused as {error:?}, not {reason:?}"
+            "{declaration:?} gave the error {error:?}. Expected: {reason:?}"
         );
     }
 }
@@ -973,7 +973,7 @@ fn tool_groups_are_read_and_an_empty_setting_is_left_out() {
     );
 }
 
-/// The range of output_retention is the router's to check, not the file's.
+/// The router checks the range of output_retention. The SDK checks only its form.
 #[test]
 fn an_output_retention_of_the_right_form_loads() {
     for retention in ["none", "3651d"] {
