@@ -852,11 +852,11 @@ fn a_tool_group_that_cannot_be_read_is_refused_with_its_reason() {
     for (declaration, reason) in [
         (
             "tools:\n  progressive: true\n",
-            "tools is a list of groups, each with a name and its tools, such as - {name: booking, loading: full, tools: [lookup_booking]}; progressive: true is now loading: summary, and output_retention moves onto each group and connector",
+            "tools is a list of groups, each with a name and its tools, such as - {name: booking, loading: full, tools: [lookup_booking]}; progressive: true is now loading: summary, and output_retention moves onto each group",
         ),
         (
             "tools: {}\n",
-            "tools is a list of groups, each with a name and its tools, such as - {name: booking, loading: full, tools: [lookup_booking]}; progressive: true is now loading: summary, and output_retention moves onto each group and connector",
+            "tools is a list of groups, each with a name and its tools, such as - {name: booking, loading: full, tools: [lookup_booking]}; progressive: true is now loading: summary, and output_retention moves onto each group",
         ),
         ("tools: lookup_order\n", "tools must be a list of groups"),
         (

@@ -571,7 +571,7 @@ fn tool_groups(value: &Yaml) -> std::result::Result<Option<Vec<types::ToolGroup>
     let items = match value {
         Yaml::Null => return Ok(None),
         Yaml::Hash(_) => {
-            return Err("tools is a list of groups, each with a name and its tools, such as - {name: booking, loading: full, tools: [lookup_booking]}; progressive: true is now loading: summary, and output_retention moves onto each group and connector".into());
+            return Err("tools is a list of groups, each with a name and its tools, such as - {name: booking, loading: full, tools: [lookup_booking]}; progressive: true is now loading: summary, and output_retention moves onto each group".into());
         }
         Yaml::Array(items) => items,
         _ => return Err("tools must be a list of groups".into()),
