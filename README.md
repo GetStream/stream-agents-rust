@@ -88,6 +88,7 @@ let reply = session.responses.create("Where is order 1042?").await?;
 let mut chunks = reply.text_stream()?;
 while let Some(chunk) = chunks.next().await {
     print!("{}", chunk?);
+    std::io::Write::flush(&mut std::io::stdout()).ok();
 }
 println!();
 ```
