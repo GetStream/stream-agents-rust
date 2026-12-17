@@ -2968,6 +2968,22 @@ impl Client {
         )
         .await
     }
+    /// List the credit of all organizations per day
+    ///
+    /// `GET /v1/manage/credits` (`listCreditsByDay`).
+    pub async fn list_credits_by_day(
+        &self,
+        query: &ListCreditsByDayQuery,
+    ) -> Result<types::CreditDayPage> {
+        self.send(
+            Method::GET,
+            "/v1/manage/credits",
+            Some(query),
+            None::<&()>,
+            "listCreditsByDay",
+        )
+        .await
+    }
     /// Create or update an organization
     ///
     /// `PUT /v1/manage/organizations/{organization_id}` (`upsertOrganization`).
@@ -3382,6 +3398,22 @@ impl Client {
             Some(query),
             None::<&()>,
             "manageListTeams",
+        )
+        .await
+    }
+    /// List the usage of all organizations per day
+    ///
+    /// `GET /v1/manage/usage` (`listUsageByDay`).
+    pub async fn list_usage_by_day(
+        &self,
+        query: &ListUsageByDayQuery,
+    ) -> Result<types::UsageDayPage> {
+        self.send(
+            Method::GET,
+            "/v1/manage/usage",
+            Some(query),
+            None::<&()>,
+            "listUsageByDay",
         )
         .await
     }
@@ -5076,6 +5108,22 @@ pub struct ListActivityQuery {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
 }
+/// The query string `listCreditsByDay` takes. A field left `None` is left out.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct ListCreditsByDayQuery {
+    /// The first UTC day, as YYYY-MM-DD.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// The last UTC day, as YYYY-MM-DD. It must not be before from. The range between from and to must have 31 days or fewer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    /// The maximum number of items on the page. Defaults to 500.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i64>,
+    /// The next_cursor of the previous page. Set the same from and to as for the previous page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+}
 /// The query string `getOrganizationActivity` takes. A field left `None` is left out.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct GetOrganizationActivityQuery {
@@ -5192,6 +5240,25 @@ pub struct ManageListTeamsQuery {
     pub app_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub organization_id: Option<String>,
+}
+/// The query string `listUsageByDay` takes. A field left `None` is left out.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct ListUsageByDayQuery {
+    /// The first UTC day, as YYYY-MM-DD.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// The last UTC day, as YYYY-MM-DD. It must not be before from. The range between from and to must have 31 days or fewer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    /// Only the items of this tier. By default, the page has the items of every tier.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub organization_tier: Option<String>,
+    /// The maximum number of items on the page. Defaults to 500.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i64>,
+    /// The next_cursor of the previous page. Set the same from, to and organization_tier as for the previous page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
 }
 /// The query string `listUseCasesForReview` takes. A field left `None` is left out.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]

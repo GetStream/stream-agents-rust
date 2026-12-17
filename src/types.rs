@@ -1016,7 +1016,7 @@ impl ::std::convert::From<::serde_json::Map<::std::string::String, ::serde_json:
         Self::Object(value)
     }
 }
-///A connector whose tools an agent config can use, under an alias. The binding allows the tools in tools, each pinned to a schema digest, or the tools that match tool_patterns.
+///A connector whose tools an agent config can use, under an alias. The binding allows the tools in tools, each pinned to a schema digest, or the tools that match tool_patterns. For a tool in require_approval, if nobody can approve, the router refuses the call at once. Nobody can approve in an incognito session or in a session for an MCP event. If a person declines or does not answer in 10 minutes, the router does not send the call.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct AgentConnectorBinding {
     pub connection: AgentConnectorSelection,
@@ -1036,7 +1036,7 @@ pub struct AgentConnectorBinding {
     ///How the tool calls of the binding behave during speech and interruptions. By default, an interrupted call continues, and the model gets its result in a later message. Without pre_speech, the model writes its own short line while the call runs.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub policy: ::std::option::Option<ConnectorBindingPolicy>,
-    ///The names or glob patterns of the tools of the binding that a person must approve for each call, for example create_issue or delete_*. The session user approves with tool_approval on the session socket. In a channel of a chat_channels type, the writer of the message that the reply answers approves. If nobody can approve, for example in an incognito session or a session for an MCP event, the router refuses the call at once. If the person declines or does not answer in 10 minutes, the router does not send the call. Each entry must match a tool of the binding. If sandbox is true, the list must be empty.
+    ///The names or glob patterns of the tools of the binding that a person must approve for each call, for example create_issue or delete_*. The session user approves with tool_approval on the session socket. In a channel of a chat_channels type, the writer of the message that the reply answers approves. Each entry must match a tool of the binding. If sandbox is true, the list must be empty.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub require_approval: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     ///If true, a session fails if it cannot open the connector.
@@ -1066,7 +1066,7 @@ pub struct AgentConnectorSelection {
     #[serde(rename = "type")]
     pub type_: AgentConnectorSelectionType,
 }
-///With fixed, the router uses the connection of the app in connection_id for all sessions. With session, the router uses a connection of the verified end user of the session. The end user selects the connection when the session starts. If the user selects none, the session uses the only connection of the user to the connector. A session that the router opens for an MCP event has no end user. For a WhatsApp or SMS message, the end user is the sender (phone:+E164) or the user that the number is linked to. A new or changed binding to a connector with channel true must be fixed.
+///With fixed, the router uses the connection of the app in connection_id for all sessions. With session, the router uses a connection of the verified end user of the session. The end user selects the connection when the session starts. If the user selects none, the session uses the only connection of the user to the connector. A session that the router opens for an MCP event has no end user. For a WhatsApp or SMS message, the end user is the sender (phone:+E164) or the user that the number is linked to. A new or changed binding is refused when the owners of its connector do not include the owner its type needs: app for fixed, user for session. For example, a binding to a built-in connector with channel true must be fixed, and a binding to slack must be session.
 #[derive(
     ::serde::Deserialize, ::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
@@ -1978,7 +1978,7 @@ impl ::std::convert::TryFrom<::std::string::String> for AuditSource {
 pub struct Authorization {
     ///The time when the consent expires, 10 minutes after it started. After this time, the router refuses the handoff and the callback.
     pub expires_at: ::std::string::String,
-    ///The token for the launch page. Send it to the page with postMessage from the origin of return_url or of the dashboard. Do not put it in a query string. A native app puts it in the fragment of launch_url. The router binds the consent to the first browser that sends the token, and refuses a second handoff.
+    ///The token for the launch page. Send it to the page with postMessage from the origin of return_url or of the dashboard. Do not put it in a query string. A native app, or the local page of a CLI with an http loopback return_url, puts it in the fragment of launch_url. The router binds the consent to the first browser that sends the token, and refuses a second handoff.
     pub handoff_token: ::std::string::String,
     ///The ID of the consent.
     pub id: ::std::string::String,
@@ -2734,7 +2734,7 @@ pub struct CallingWindow {
     ///The start time, in the format HH:MM. The minutes must be a multiple of 15.
     pub start: ::std::string::String,
 }
-///`Campaign`
+///A campaign calls a list of contacts with one agent config. Examples of paused_reason: "telephony_suspended", "account_suspended", "insufficient_credits", "system_limit_reached", "spend_limit_reached", "user_limit_reached", "spend_check_unavailable". With stream_app_disconnected or stream_app_moved, the Stream app was disconnected or moved. With config_missing, the agent config was deleted. With session_refused, a session of the agent config cannot start. With voicemail_needs_exact_words, the step leaves a voicemail message. The agent config changed to speech-to-speech.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct Campaign {
     pub calling_hours: CallingHours,
@@ -2755,7 +2755,7 @@ pub struct Campaign {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub launched_at: ::std::option::Option<::std::string::String>,
     pub name: ::std::string::String,
-    ///The code of the refusal that made the router pause the campaign. Examples: "telephony_suspended", "account_suspended", "insufficient_credits", "system_limit_reached", "spend_limit_reached", "user_limit_reached", "spend_check_unavailable". With stream_app_disconnected or stream_app_moved, the Stream app was disconnected or moved. With config_missing, the agent config was deleted. With session_refused, the agent config makes sessions that cannot start. With voicemail_needs_exact_words, the step leaves a voicemail message, and the agent config changed to speech-to-speech. It is absent if the campaign is not paused or if you paused it.
+    ///The code of the refusal that made the router pause the campaign. It is absent if the campaign is not paused or if you paused it.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub paused_reason: ::std::option::Option<::std::string::String>,
     pub sequence: CampaignSequence,
@@ -3588,7 +3588,7 @@ pub struct CommandReceipt {
     ///If true, a command with this request_id already exists, and the router started no new turn.
     pub duplicate: bool,
     pub request_id: ::std::string::String,
-    ///The state of the response when the router answered the request: thinking, provider_reasoning, tools, writing, completed, failed or interrupted. The router does not run an interrupted command again.
+    ///The state of the command when the router answered the request: queued, thinking, writing, tools, completed, failed, cancelled or interrupted. The router does not run an interrupted command again.
     pub state: ::std::string::String,
     pub user_message_id: ::std::string::String,
 }
@@ -3951,7 +3951,7 @@ pub struct ConnectionTool {
     ///The scopes that the connector declares for a call of the tool.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub needs_scopes: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
-    ///If true, the latest revision of the connector declares that the tool only reads data. An agent config can grant such a tool of a sensitive connector by name without require_approval.
+    ///If true, the tool only reads data: on the latest revision of the connector for MCP tools, and on both the connection's revision (at this digest) and the latest revision for HTTP tools. Beside a sensitive connector, an agent config accepts such a tool without require_approval by name for MCP, or at the latest revision's schema_digest for HTTP.
     pub read_only: bool,
     ///The SHA-256 digest of the tool definition. If an agent config grants the tool without a schema_digest, a session pins the tool at this digest. If the digest changes, sessions do not use the tool until you approve it again.
     pub schema_digest: ::std::string::String,
@@ -4025,7 +4025,7 @@ pub struct ConnectionValidation {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ConnectionValidationRequest {
-    ///The names of the tools for which the router checks the granted scopes. Each name must be a tool of the connection. By default, the router checks all tools of the connection.
+    ///The names of the tools to check the granted scopes for. Leave it out to check every tool the connection lists. A name may also be a tool that the provider lists only once the grant has its scopes. If the app set its scopes with PUT /v1/agents/connectors/{id}/scopes, leaving it out also checks those hidden tools. If you send an empty list, the router checks no tool.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub tools: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
@@ -4120,7 +4120,9 @@ pub struct Connector {
     ///If true, the first consent of a user must sign in with the email that you gave for that user. It is present only for a custom connector.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub owner_email: ::std::option::Option<bool>,
-    ///The provider app of the customer that signs the events of this channel. Set its ID and secret as provider_app_id and signing_secret in the OAuth client of the connector. At the provider, set the events URL to events_url_prefix and the ID. It is absent if the connector is not a channel, or if the operator secret signs the events.
+    ///The owner types that a connection to the connector can have. When you create a connection, set owner.type to one of them.
+    pub owners: ::std::vec::Vec<ConnectionOwnerType>,
+    ///Your own app at the provider. It sends its events to the router. Set its ID and secret as provider_app_id and signing_secret in the OAuth client of the connector. At the provider, set the events URL to events_url_prefix followed by the ID. It is absent if the connector reads no events from your own app.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub provider_app: ::std::option::Option<ConnectorProviderAppFields>,
     ///The connections that pause together after the provider answers 429. It is present only for a custom connector.
@@ -4781,12 +4783,12 @@ pub struct ConnectorProviderApp {
     pub registration: ConnectorClientRegistrationMethod,
     pub updated_at: ::std::string::String,
 }
-///The provider app of the customer that the router uses to verify the events of a channel.
+///Your own app at the provider. The router checks the events of this app with its signing secret.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 #[derive(Default)]
 pub struct ConnectorProviderAppFields {
-    ///The URL where your provider app sends events, without the ID of the app: ROUTER_PUBLIC_URL followed by /v1/connectors/events/{id}/, where {id} is the ID of the connector. Add your provider_app_id at the end. For a Meta app, it is the Callback URL of the webhook. It is absent if ROUTER_PUBLIC_URL is not set.
+    ///The URL where your provider app sends events, without the ID of the app: ROUTER_PUBLIC_URL followed by /v1/connectors/events/{id}/, where {id} is the ID of the connector. Add your provider_app_id at the end. For a Meta app, it is the Callback URL of the webhook. For a Slack app, it is the Request URL under Event Subscriptions. It is absent if ROUTER_PUBLIC_URL is not set.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub events_url_prefix: ::std::option::Option<::std::string::String>,
     ///Where a person finds the app ID at the provider. It is absent if the manifest does not give it.
@@ -5513,6 +5515,97 @@ pub struct CreateSipTrunkRequest {
     ///The username of the trunk. You must set it.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub username: ::std::option::Option<::std::string::String>,
+}
+///`CreditDay`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
+pub struct CreditDay {
+    ///The sum of the entries, in micros of a US dollar. The sum is below 0 for a refund or a dispute, and can be below 0 for an adjustment.
+    pub amount_micros: i64,
+    ///The UTC day, as YYYY-MM-DD.
+    pub day: ::std::string::String,
+    ///The number of credit entries.
+    pub entries: i64,
+    ///The kind of the credit entries, such as top_up for credit the organization paid for or grant for credit Stream gave.
+    pub kind: CreditDayKind,
+    ///The ID of the organization.
+    pub organization_id: ::std::string::String,
+}
+///The kind of the credit entries, such as top_up for credit the organization paid for or grant for credit Stream gave.
+#[derive(
+    ::serde::Deserialize, ::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
+)]
+pub enum CreditDayKind {
+    #[serde(rename = "top_up")]
+    TopUp,
+    #[serde(rename = "grant")]
+    Grant,
+    #[serde(rename = "trial")]
+    Trial,
+    #[serde(rename = "refund")]
+    Refund,
+    #[serde(rename = "dispute")]
+    Dispute,
+    #[serde(rename = "dispute_reversal")]
+    DisputeReversal,
+    #[serde(rename = "adjustment")]
+    Adjustment,
+    /// A value this SDK's spec does not list, as the router sent it.
+    #[serde(untagged)]
+    Unlisted(::std::string::String),
+}
+impl ::std::fmt::Display for CreditDayKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::TopUp => f.write_str("top_up"),
+            Self::Grant => f.write_str("grant"),
+            Self::Trial => f.write_str("trial"),
+            Self::Refund => f.write_str("refund"),
+            Self::Dispute => f.write_str("dispute"),
+            Self::DisputeReversal => f.write_str("dispute_reversal"),
+            Self::Adjustment => f.write_str("adjustment"),
+            Self::Unlisted(ref value) => f.write_str(value),
+        }
+    }
+}
+impl ::std::str::FromStr for CreditDayKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "top_up" => Ok(Self::TopUp),
+            "grant" => Ok(Self::Grant),
+            "trial" => Ok(Self::Trial),
+            "refund" => Ok(Self::Refund),
+            "dispute" => Ok(Self::Dispute),
+            "dispute_reversal" => Ok(Self::DisputeReversal),
+            "adjustment" => Ok(Self::Adjustment),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for CreditDayKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for CreditDayKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`CreditDayPage`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, Default)]
+pub struct CreditDayPage {
+    ///If true, another page follows and next_cursor is set.
+    pub has_more: bool,
+    ///One item for each UTC day, organization and credit kind, sorted by day, then organization, then kind.
+    pub items: ::std::vec::Vec<CreditDay>,
+    ///The cursor of the next page. Set it as cursor, with the same from and to. It is absent on the last page.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub next_cursor: ::std::option::Option<::std::string::String>,
 }
 ///`CreditEntry`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
@@ -6559,12 +6652,12 @@ pub struct ErrorContext {
 ///`ErrorDetail`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct ErrorDetail {
-    ///The code of the failure, for a program. Each type has a default code: invalid_request, unauthenticated, forbidden, payment_required, not_found, method_not_allowed, not_acceptable, conflict, gone, payload_too_large, unsupported_media_type, rate_limited, internal_error, unavailable and timeout. A failure has the default code of its type when no other code is more specific. A 404 always has the code not_found. The message gives the details of each failure. The router can add more codes. A client must handle a code that is not in this list. The other codes are: validation_failed (400: exception_fields gives each incorrect field), missing_customer, missing_organization, server_side_only, permission_denied (403: the token does not give a permission that the request needs), not_configured (400: this deployment does not have the feature), unsynced_changes (a sync with a check would write over the edits of another person), name_taken (409: use a different name), role_taken (409: another agent config has the role), import_running (409: try again after the current import of the app ends), channel_connection_taken (409: another agent config binds the channel connection), call_unanswered (409: nobody answered the call), call_not_confirmed (503: the phone vendor did not confirm the call: do not place it again at once), call_refused (403: the router refused a call to the number: a retry does not fix this), sandbox_minutes_reached (403: the sandboxed app used its call minutes for the day), no_oauth_client (400: the connector has no OAuth client), scope_subset_outdated (409: the scopes that the app asks its users for do not cover what the request needs: set them again with PUT /v1/agents/connectors/{id}/scopes), invalid_config (400: the agent config cannot start a session), tool_not_configured (400: a function is in no tool group of the agent config), insufficient_credits (402: the organization has no credit), top_up_required (402: the organization has only trial credit), system_limit_reached (402: the organization reached its hard spend limit for the day or the month), spend_limit_reached (402: a spend limit is spent until its reset), user_limit_reached (429: a spend limit on the end user is spent: see Retry-After), spend_check_unavailable (503: the router cannot check the spend now: see Retry-After), budget_moved (400: use a spend limit, not a budget in a policy), limit_above_parent (400: the limit is above a limit of its parent), limit_exists (409: the subject already has a limit at that level and interval), no_limit (409: the subject has no spend limit: make one first), use_team (400: use the team field for a team), invalid_expiry (400: expires_at must be in the future and at most 366 days away), too_many_grants (409: the organization has the maximum of 20 live grants), tier_limit_reached (400: the work is above a tier limit of the organization: context.limit gives the limit), account_suspended (403: the organization is suspended: contact support), telephony_suspended (403: the telephony of the app is suspended: contact support), verification_required (403: verify the organization in the Stream dashboard), wrong_region (403: send the request again to the URL in the Stream-Region-URL header), phone_number_needs_address (400: the phone number needs a verified address: select another number), phone_vendor_failed (503: the phone vendor did not complete the request), phone_number_settling (409: release the new phone number again in a minute), phone_number_held_elsewhere (409: another app has the phone number), phone_taken (409: another user of the app has the phone number), concurrency_limited (429: the app has the maximum number of runs in progress: see Retry-After), shard_unavailable (503: no region can do the work now), model_failed (503: the model failed or gave no answer), prompt_injection (400: the prompt injection screen refused the input: a retry does not fix this), prompt_injection_unchecked (503: the prompt injection screen could not check the input in time), image_unavailable (400: the router could not get the image, or it is not a JPEG, PNG, WebP or GIF), invalid_image (400: the image is not a JPEG, PNG, WebP or GIF), document_too_large (413: a file has too many pages or too much text), document_unreadable (400: the router cannot read the file), invalid_usage_categories (400: the usage categories of the token are not valid), memory_unavailable (503: the memory store deleted nothing: try again later), knowledge_base_in_use (409: agent configs use the knowledge base), carded_session_to_native (400: a session with episode cards cannot change to a speech-to-speech model), provider_takes_no_key (400: the provider does not accept the key of a customer), campaign_locked (409: the state of the campaign does not allow the change), campaign_not_ready (400: the campaign does not have what it needs to call people), consent_required (400: set consent to true), contact_duplicate (409: another contact of the campaign has the same to_number), branch_limit_reached (409: the conversation has 100 edit and regenerate points: continue in a new chat), branch_too_long (409: the branch has more than 100 messages to send again: continue in a new chat), branch_unavailable (410: the copies of the hidden branch were deleted), switch_unfinished (409: a branch switch did not complete: try again). Scheduled tasks also have invalid_schedule, schedule_in_past, schedule_too_far, invalid_timezone, timezone_unknown, invalid_repeat, interval_too_short, too_many_tasks (409) and task_changed (409: read the task again and retry). The price list operations of Stream staff also have invalid_price, price_meters_mismatch, price_tiers_mismatch, sku_in_use and sku_changed (400), confirmation_required (409: set confirm to true), idempotency_key_reused, price_change_in_force and price_change_exists (409), and price_list_not_seeded and price_list_busy (503).
+    ///The code that identifies the failure. A program reads this code to select what to do. Each code has a section on https://getstream.io/agents/docs/api/errors/. A program must also accept a code that has no section on that page.
     pub code: ::std::string::String,
     ///More data about the failure. Only some codes have it. The description of each field gives its code.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub context: ::std::option::Option<ErrorContext>,
-    ///Deprecated: always empty.
+    ///The URL of the section of the code on https://getstream.io/agents/docs/api/errors/.
     pub doc_url: ::std::string::String,
     ///The fields of the request that caused the failure, with any code. Each key is the path of a field in the request JSON, with dots between the parts. An array index is a part, for example skills.0.name. The path of a query parameter starts with "query.", for example query.limit. Each value is a text to show at that field, usually a sentence for a person.
     #[serde(
@@ -6573,7 +6666,7 @@ pub struct ErrorDetail {
     )]
     pub exception_fields:
         ::std::collections::BTreeMap<::std::string::String, ::std::string::String>,
-    ///The description of the failure, for a person. The text can change. A program must use code.
+    ///The text that tells a person what failed. The text can change, so a program must not read it. A program must read code.
     pub message: ::std::string::String,
     #[serde(rename = "type")]
     pub type_: ErrorType,
@@ -8990,13 +9083,13 @@ impl ::std::convert::TryFrom<::std::string::String> for Modality {
         value.parse()
     }
 }
-///`ModelCallTiming`
+///One model request of a turn. The error codes cancelled, refused and key_refused do not count against the health of the provider. A failure on a key of the app does not count either. Every other error code counts against the health of the provider.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, Default)]
 pub struct ModelCallTiming {
     ///The time from the request to the complete response or to the failure.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub duration_ms: ::std::option::Option<f64>,
-    ///The reason that the request did not complete. It is absent if success is true. With cancelled, the router stopped the request before its end, for example after a barge-in. With timeout, the request did not complete in its time limit. With key_refused, the vendor refused the key of the app (BYOK), and the router then used its own instance of the model. With refused, the prompt injection screen refused the response. The codes cancelled, refused and key_refused do not count against the health of the provider. A failure on a key of the app does not count either. Every other code counts against the health of the provider.
+    ///The reason that the request did not complete. It is absent if success is true. With cancelled, the router stopped the request before its end, for example after a barge-in. With timeout, the request did not complete within its time limit. With key_refused, the vendor refused the key of the app (BYOK). The router then used its own instance of the model. With refused, the prompt injection screen refused the response.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub error_code: ::std::option::Option<::std::string::String>,
     ///The text of the failure. It is absent if success is true. For a provider that answered with an error, it is the start of the response body. The router removes bearer tokens, API keys, authorization headers and URL credentials, and cuts a long text. It is absent for a failure with no text and for old requests.
@@ -9063,6 +9156,8 @@ pub enum ModelOverwritesThinking {
     Medium,
     #[serde(rename = "high")]
     High,
+    #[serde(rename = "max")]
+    Max,
     /// A value this SDK's spec does not list, as the router sent it.
     #[serde(untagged)]
     Unlisted(::std::string::String),
@@ -9075,6 +9170,7 @@ impl ::std::fmt::Display for ModelOverwritesThinking {
             Self::Low => f.write_str("low"),
             Self::Medium => f.write_str("medium"),
             Self::High => f.write_str("high"),
+            Self::Max => f.write_str("max"),
             Self::Unlisted(ref value) => f.write_str(value),
         }
     }
@@ -9088,6 +9184,7 @@ impl ::std::str::FromStr for ModelOverwritesThinking {
             "low" => Ok(Self::Low),
             "medium" => Ok(Self::Medium),
             "high" => Ok(Self::High),
+            "max" => Ok(Self::Max),
             _ => Err("invalid value".into()),
         }
     }
@@ -10103,7 +10200,7 @@ pub struct PriceChangeInput {
     ///The time when the price change takes effect. It must be 2 years from now or earlier, and 5 minutes ago or later. The router uses now for a time in the last 5 minutes. Defaults to now.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub effective_at: ::std::option::Option<::std::string::String>,
-    ///The entries. Each entry replaces the full entry of its item under its when: its cost, its price and all tiers of both. The list must not be empty.
+    ///The entries. Each entry replaces the current entry that has the same item and the same when. The new entry replaces the cost, the price and all tiers of both. The list must not be empty.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub entries: ::std::option::Option<::std::vec::Vec<PriceEntryInput>>,
     ///The name of the price change. The router adds the UTC time of the change before it.
@@ -12566,6 +12663,8 @@ pub enum SessionSettingsRequestThinking {
     Medium,
     #[serde(rename = "high")]
     High,
+    #[serde(rename = "max")]
+    Max,
     /// A value this SDK's spec does not list, as the router sent it.
     #[serde(untagged)]
     Unlisted(::std::string::String),
@@ -12578,6 +12677,7 @@ impl ::std::fmt::Display for SessionSettingsRequestThinking {
             Self::Low => f.write_str("low"),
             Self::Medium => f.write_str("medium"),
             Self::High => f.write_str("high"),
+            Self::Max => f.write_str("max"),
             Self::Unlisted(ref value) => f.write_str(value),
         }
     }
@@ -12591,6 +12691,7 @@ impl ::std::str::FromStr for SessionSettingsRequestThinking {
             "low" => Ok(Self::Low),
             "medium" => Ok(Self::Medium),
             "high" => Ok(Self::High),
+            "max" => Ok(Self::Max),
             _ => Err("invalid value".into()),
         }
     }
@@ -15409,9 +15510,6 @@ pub struct TransferSettings {
 ///Options for a text-to-speech voice. If you set an option that only some models support, the router selects only a model that supports it.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default, PartialEq)]
 pub struct TtsOptions {
-    ///A chunk schedule for a live voice, as character counts. If you set it, the router selects only a model that supports a chunk schedule.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub chunk_schedule: ::std::option::Option<::std::vec::Vec<i64>>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub data_policy: ::std::option::Option<DataPolicy>,
     ///The emotion of the voice. If you set it, the router selects only a model that supports emotions.
@@ -15625,6 +15723,8 @@ pub enum UpdateSessionRequestThinking {
     Medium,
     #[serde(rename = "high")]
     High,
+    #[serde(rename = "max")]
+    Max,
     /// A value this SDK's spec does not list, as the router sent it.
     #[serde(untagged)]
     Unlisted(::std::string::String),
@@ -15637,6 +15737,7 @@ impl ::std::fmt::Display for UpdateSessionRequestThinking {
             Self::Low => f.write_str("low"),
             Self::Medium => f.write_str("medium"),
             Self::High => f.write_str("high"),
+            Self::Max => f.write_str("max"),
             Self::Unlisted(ref value) => f.write_str(value),
         }
     }
@@ -15650,6 +15751,7 @@ impl ::std::str::FromStr for UpdateSessionRequestThinking {
             "low" => Ok(Self::Low),
             "medium" => Ok(Self::Medium),
             "high" => Ok(Self::High),
+            "max" => Ok(Self::Max),
             _ => Err("invalid value".into()),
         }
     }
@@ -15756,6 +15858,55 @@ pub struct UpsertOrganizationRequest {
     ///The billing tier of the organization. If you do not set it in an update, the stored value does not change.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub tier: ::std::option::Option<::std::string::String>,
+}
+///`UsageDay`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, Default)]
+pub struct UsageDay {
+    ///The ID of the app.
+    pub app_id: ::std::string::String,
+    ///The audio processed or produced, in milliseconds.
+    pub audio_ms: i64,
+    ///If true, the work ran on the organization's own provider key.
+    pub byok: bool,
+    ///The input tokens written to the provider's cache.
+    pub cache_write_input_tokens: i64,
+    ///The input tokens read from the provider's cache.
+    pub cached_input_tokens: i64,
+    ///The characters processed, such as text sent to a voice model.
+    pub characters: i64,
+    ///What the organization was charged for the billable work, in micros of a US dollar.
+    pub charged_micros: i64,
+    ///The UTC day, as YYYY-MM-DD.
+    pub day: ::std::string::String,
+    ///The input tokens, without cached input tokens and tokens written to the cache.
+    pub input_tokens: i64,
+    ///The kind of work, such as llm, stt, tts, sts or phone.
+    pub meter: ::std::string::String,
+    ///The model that did the work. It is empty for work that has no model.
+    pub model: ::std::string::String,
+    ///The ID of the organization.
+    pub organization_id: ::std::string::String,
+    ///The tier recorded on the events, such as verified or not-verified, or default when none was known. A day with events of more than one tier has one item for each tier.
+    pub organization_tier: ::std::string::String,
+    ///The output tokens.
+    pub output_tokens: i64,
+    ///The provider that did the work. It is empty for work that has no provider.
+    pub provider: ::std::string::String,
+    ///The number of usage events.
+    pub requests: i64,
+    ///What the provider charged for all the work, billable or not, in micros of a US dollar.
+    pub vendor_cost_micros: i64,
+}
+///`UsageDayPage`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, Default)]
+pub struct UsageDayPage {
+    ///If true, another page follows and next_cursor is set.
+    pub has_more: bool,
+    ///One item for each day, organization, app, meter, provider, model, byok and organization tier, sorted by day, then organization, then app, then meter, then provider, then model, then byok, then organization tier.
+    pub items: ::std::vec::Vec<UsageDay>,
+    ///The cursor of the next page. Set it as cursor, with the same from, to and organization_tier. It is absent on the last page.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub next_cursor: ::std::option::Option<::std::string::String>,
 }
 ///A unit of work that the router recorded for the organization.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, Default)]
