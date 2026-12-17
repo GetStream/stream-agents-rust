@@ -838,6 +838,155 @@ fn saying_nothing_about_connectors_is_not_listing_none() {
     );
 }
 
+fn tool_groups(declaration: &str) -> Result<Option<Vec<types::ToolGroup>>, String> {
+    let (_temporary, root) = directory("jean");
+    write(&root, "agent.yaml", declaration);
+    Folder::load(&root)
+        .map(|folder| folder.settings.tools)
+        .map_err(|error| error.to_string())
+}
+
+/// The same rows, with the same reasons, as in every other SDK.
+#[test]
+fn a_tool_group_that_cannot_be_read_is_refused_with_its_reason() {
+    for (declaration, reason) in [
+        (
+            "tools:\n  progressive: true\n",
+            "tools is a list of groups, each with a name and its tools, such as - {name: booking, loading: full, tools: [lookup_booking]}; progressive: true is now loading: summary, and output_retention moves onto each group and connector",
+        ),
+        (
+            "tools: {}\n",
+            "tools is a list of groups, each with a name and its tools, such as - {name: booking, loading: full, tools: [lookup_booking]}; progressive: true is now loading: summary, and output_retention moves onto each group and connector",
+        ),
+        ("tools: lookup_order\n", "tools must be a list of groups"),
+        (
+            "tools:\n  - lookup_order\n",
+            "a tool group is a mapping with a name and its tools",
+        ),
+        (
+            "tools:\n  - ~\n",
+            "a tool group is a mapping with a name and its tools",
+        ),
+        (
+            "tools:\n  - name: orders\n    tools: [a]\n    foo: 1\n",
+            "unknown tool group setting: foo",
+        ),
+        (
+            "tools:\n  - name: orders\n    tools: [a]\n    definitions: []\n",
+            "unknown tool group setting: definitions",
+        ),
+        ("tools:\n  - tools: [a]\n", "a tool group needs a name"),
+        (
+            "tools:\n  - name: Orders\n    tools: [a]\n",
+            "tool group \"Orders\": name is a lowercase letter, then up to 62 lowercase letters, digits, - or _",
+        ),
+        (
+            "tools:\n  - name: 7\n    tools: [a]\n",
+            "tool group \"7\": name is a lowercase letter, then up to 62 lowercase letters, digits, - or _",
+        ),
+        (
+            "tools:\n  - name: {a: b}\n    tools: [a]\n",
+            "a tool group name is a lowercase letter, then up to 62 lowercase letters, digits, - or _",
+        ),
+        (
+            "tools:\n  - name: orders\n",
+            "tool group \"orders\" names no tools",
+        ),
+        (
+            "tools:\n  - name: orders\n    tools: []\n",
+            "tool group \"orders\" names no tools",
+        ),
+        (
+            "tools:\n  - name: orders\n    tools: a\n",
+            "tool group \"orders\" names no tools",
+        ),
+        (
+            "tools:\n  - name: orders\n    tools: [{a: b}]\n",
+            "tool group \"orders\" should name its tools as text",
+        ),
+        (
+            "tools:\n  - name: orders\n    tools: [1]\n",
+            "tool group \"orders\" should name its tools as text",
+        ),
+        (
+            "tools:\n  - name: orders\n    tools: [~]\n",
+            "tool group \"orders\" should name its tools as text",
+        ),
+        (
+            "tools:\n  - name: orders\n    loading: eager\n    tools: [a]\n",
+            "tool group \"orders\": loading is full, summary, deferred, not \"eager\"",
+        ),
+        (
+            "tools:\n  - name: orders\n    output_retention: 30\n    tools: [a]\n",
+            "tool group \"orders\": output_retention is none, a number of hours such as 12h, or a number of days such as 30d, not \"30\"",
+        ),
+        (
+            "tools:\n  - name: orders\n    output_retention: 30m\n    tools: [a]\n",
+            "tool group \"orders\": output_retention is none, a number of hours such as 12h, or a number of days such as 30d, not \"30m\"",
+        ),
+        (
+            "tools:\n  - name: orders\n    output_retention: 0h\n    tools: [a]\n",
+            "tool group \"orders\": output_retention is none, a number of hours such as 12h, or a number of days such as 30d, not \"0h\"",
+        ),
+        (
+            "tools:\n  - name: orders\n    output_retention: [a]\n    tools: [a]\n",
+            "tool group \"orders\": output_retention is none, a number of hours such as 12h, or a number of days such as 30d",
+        ),
+    ] {
+        let error = tool_groups(&format!("name: jean\n{declaration}")).unwrap_err();
+
+        assert!(
+            error.ends_with(&format!("agent.yaml: {reason}")),
+            "{declaration:?} was refused as {error:?}, not {reason:?}"
+        );
+    }
+}
+
+#[test]
+fn tool_groups_are_read_and_an_empty_setting_is_left_out() {
+    let groups = tool_groups(
+        "name: jean\ntools:\n  - name: orders\n    tools: [lookup_order]\n  - name: billing\n    loading: summary\n    output_retention: 30d\n    tools: [refund, invoice]\n  - name: notes\n    loading: ~\n    output_retention: ~\n    tools: [a]\n",
+    )
+    .unwrap();
+
+    assert_eq!(
+        groups,
+        Some(vec![
+            types::ToolGroup {
+                name: "orders".into(),
+                tools: vec!["lookup_order".into()],
+                ..Default::default()
+            },
+            types::ToolGroup {
+                name: "billing".into(),
+                tools: vec!["refund".into(), "invoice".into()],
+                loading: Some(types::ToolLoading::Summary),
+                output_retention: Some("30d".into()),
+                ..Default::default()
+            },
+            types::ToolGroup {
+                name: "notes".into(),
+                tools: vec!["a".into()],
+                ..Default::default()
+            },
+        ])
+    );
+}
+
+/// The range of output_retention is the router's to check, not the file's.
+#[test]
+fn an_output_retention_of_the_right_form_loads() {
+    for retention in ["none", "3651d"] {
+        let groups = tool_groups(&format!(
+            "name: jean\ntools:\n  - name: orders\n    output_retention: {retention}\n    tools: [a]\n"
+        ))
+        .unwrap()
+        .unwrap();
+
+        assert_eq!(groups[0].output_retention.as_deref(), Some(retention));
+    }
+}
+
 #[test]
 fn a_connector_that_names_nothing_grants_nothing_or_connects_nowhere_is_refused() {
     for (declaration, wording) in [

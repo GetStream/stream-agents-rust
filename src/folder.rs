@@ -157,6 +157,10 @@ pub struct Settings {
     /// nothing, which leaves the bindings stored; empty when the file lists none, which
     /// removes them.
     pub connectors: Option<Vec<ConnectorSettings>>,
+    /// The groups of SDK functions the agent may call. `None` when the declaration says
+    /// nothing, which leaves the groups stored; empty when the file lists none, which removes
+    /// them.
+    pub tools: Option<Vec<types::ToolGroup>>,
     pub keyterms: Vec<String>,
     pub tags: BTreeMap<String, String>,
     pub video: Option<VideoSettings>,
@@ -518,6 +522,7 @@ fn declare(raw: &str) -> std::result::Result<Settings, String> {
             "sandbox_options" => settings.sandbox_options = sandbox_options(&value)?,
             "plugins" | "plugin_events" => refuse_replaced(&key, &value)?,
             "connectors" => settings.connectors = connectors(&value)?,
+            "tools" => settings.tools = tool_groups(&value)?,
             "keyterms" => settings.keyterms = strings(&value, &key)?,
             "tags" => settings.tags = mapping(&value, &key)?,
             "video" => settings.video = video(&value)?,
@@ -552,6 +557,126 @@ fn connectors(value: &Yaml) -> std::result::Result<Option<Vec<ConnectorSettings>
         .map(connector)
         .collect::<std::result::Result<_, _>>()
         .map(Some)
+}
+
+const TOOL_GROUP_NAME_FORM: &str =
+    "name is a lowercase letter, then up to 62 lowercase letters, digits, - or _";
+const TOOL_OUTPUT_RETENTION_FORM: &str =
+    "output_retention is none, a number of hours such as 12h, or a number of days such as 30d";
+
+/// The groups of SDK functions the agent may call. The mapping tools was before groups is
+/// refused with where each of its settings went. Only the form is checked here: the range of
+/// output_retention, and names used twice, are the router's to refuse.
+fn tool_groups(value: &Yaml) -> std::result::Result<Option<Vec<types::ToolGroup>>, String> {
+    let items = match value {
+        Yaml::Null => return Ok(None),
+        Yaml::Hash(_) => {
+            return Err("tools is a list of groups, each with a name and its tools, such as - {name: booking, loading: full, tools: [lookup_booking]}; progressive: true is now loading: summary, and output_retention moves onto each group and connector".into());
+        }
+        Yaml::Array(items) => items,
+        _ => return Err("tools must be a list of groups".into()),
+    };
+    items
+        .iter()
+        .map(tool_group)
+        .collect::<std::result::Result<_, _>>()
+        .map(Some)
+}
+
+fn tool_group(item: &Yaml) -> std::result::Result<types::ToolGroup, String> {
+    let Yaml::Hash(fields) = item else {
+        return Err("a tool group is a mapping with a name and its tools".into());
+    };
+    let field = |key: &str| fields.get(&Yaml::String(key.into()));
+    let mut unknown: Vec<String> = fields
+        .keys()
+        .map(|key| scalar(key).unwrap_or_default())
+        .filter(|key| !["name", "tools", "loading", "output_retention"].contains(&key.as_str()))
+        .collect();
+    unknown.sort();
+    if let Some(key) = unknown.first() {
+        return Err(format!("unknown tool group setting: {key}"));
+    }
+    let name = match field("name") {
+        None | Some(Yaml::Null) => return Err("a tool group needs a name".into()),
+        Some(Yaml::String(name)) if name.is_empty() => {
+            return Err("a tool group needs a name".into());
+        }
+        Some(Yaml::String(name)) if is_tool_group_name(name) => name.clone(),
+        Some(other) => {
+            return Err(match scalar(other) {
+                Some(shown) => format!("tool group \"{shown}\": {TOOL_GROUP_NAME_FORM}"),
+                None => format!("a tool group {TOOL_GROUP_NAME_FORM}"),
+            });
+        }
+    };
+    let tools = match field("tools") {
+        Some(Yaml::Array(tools)) if !tools.is_empty() => tools
+            .iter()
+            .map(|tool| match tool {
+                Yaml::String(tool) => Ok(tool.clone()),
+                _ => Err(format!(
+                    "tool group \"{name}\" should name its tools as text"
+                )),
+            })
+            .collect::<std::result::Result<_, _>>()?,
+        _ => return Err(format!("tool group \"{name}\" names no tools")),
+    };
+    let loading = match field("loading") {
+        None | Some(Yaml::Null) => None,
+        Some(Yaml::String(loading)) if loading.is_empty() => None,
+        Some(Yaml::String(loading)) if loading == "full" => Some(types::ToolLoading::Full),
+        Some(Yaml::String(loading)) if loading == "summary" => Some(types::ToolLoading::Summary),
+        Some(Yaml::String(loading)) if loading == "deferred" => Some(types::ToolLoading::Deferred),
+        Some(other) => {
+            return Err(format!(
+                "tool group \"{name}\": loading is full, summary, deferred{}",
+                not_this(other)
+            ));
+        }
+    };
+    let output_retention = match field("output_retention") {
+        None | Some(Yaml::Null) => None,
+        Some(Yaml::String(kept)) if kept.is_empty() => None,
+        Some(Yaml::String(kept)) if is_output_retention(kept) => Some(kept.clone()),
+        Some(other) => {
+            return Err(format!(
+                "tool group \"{name}\": {TOOL_OUTPUT_RETENTION_FORM}{}",
+                not_this(other)
+            ));
+        }
+    };
+    Ok(types::ToolGroup {
+        name,
+        tools,
+        loading,
+        output_retention,
+        ..Default::default()
+    })
+}
+
+/// `^[a-z][a-z0-9_-]{0,62}$`, the router's pattern for a tool group's name.
+fn is_tool_group_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(|first| first.is_ascii_lowercase())
+        && name.len() <= 63
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+}
+
+/// `^(none|[1-9][0-9]*[hd])$`, the router's pattern for an output_retention.
+fn is_output_retention(text: &str) -> bool {
+    text == "none"
+        || text.strip_suffix(['h', 'd']).is_some_and(|number| {
+            number.starts_with(|c: char| ('1'..='9').contains(&c))
+                && number.chars().all(|c| c.is_ascii_digit())
+        })
+}
+
+/// `, not "<value>"` for a scalar a refusal names; nothing for a list or a mapping.
+fn not_this(value: &Yaml) -> String {
+    scalar(value)
+        .map(|shown| format!(", not \"{shown}\""))
+        .unwrap_or_default()
 }
 
 fn connector(item: &Yaml) -> std::result::Result<ConnectorSettings, String> {

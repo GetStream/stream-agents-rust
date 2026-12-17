@@ -1297,6 +1297,51 @@ async fn an_empty_connectors_list_is_sent_as_an_empty_list() {
 }
 
 #[tokio::test]
+async fn tool_groups_in_agent_yaml_are_sent_on_sync() {
+    let server = Server::start().await;
+
+    let body = synced_connectors(
+        &server,
+        "name: jean\ntools:\n  - name: orders\n    tools: [lookup_order]\n  - name: billing\n    loading: summary\n    output_retention: 30d\n    tools: [refund, invoice]\n",
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        body["tools"],
+        json!([
+            {"name": "orders", "tools": ["lookup_order"]},
+            {"name": "billing", "loading": "summary", "output_retention": "30d", "tools": ["refund", "invoice"]},
+        ])
+    );
+}
+
+#[tokio::test]
+async fn leaving_tools_out_sends_no_tool_groups() {
+    for declaration in ["name: jean\n", "name: jean\ntools:\n"] {
+        let server = Server::start().await;
+
+        let body = synced_connectors(&server, declaration).await.unwrap();
+
+        assert!(
+            body.get("tools").is_none(),
+            "{declaration:?}: tools went as {body}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_empty_tools_list_is_sent_as_an_empty_list() {
+    let server = Server::start().await;
+
+    let body = synced_connectors(&server, "name: jean\ntools: []\n")
+        .await
+        .unwrap();
+
+    assert_eq!(body["tools"], json!([]));
+}
+
+#[tokio::test]
 async fn a_null_connectors_value_sends_none_and_keeps_the_stored_bindings() {
     let server = Server::start().await;
 
