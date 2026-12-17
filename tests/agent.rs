@@ -1317,6 +1317,76 @@ async fn tool_groups_in_agent_yaml_are_sent_on_sync() {
 }
 
 #[tokio::test]
+async fn tool_definitions_are_sent_on_sync_with_their_schema_as_written() {
+    let server = Server::start().await;
+
+    let body = synced_connectors(
+        &server,
+        r#"name: jean
+tools:
+  - name: device
+    loading: summary
+    tools: [get_location, list_events]
+    definitions:
+      - name: get_location
+        description: Where the person is, as a city.
+        display_title: Checking your location
+        parameters:
+          type: object
+          properties:
+            purpose:
+              type: string
+              description: Why the location is needed.
+            accuracy: {type: integer, minimum: 1}
+          required: [purpose]
+          additionalProperties: false
+        approval:
+          title: Share your location?
+          message: Only your city is shared.
+          reason_argument: purpose
+          allow_title: Share
+          decline_title: Not now
+      - {name: list_events, description: The person's events for a day.}
+"#,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        body["tools"],
+        json!([{"name": "device", "loading": "summary", "tools": ["get_location", "list_events"], "definitions": [
+            {"approval": {"allow_title": "Share", "decline_title": "Not now", "message": "Only your city is shared.", "reason_argument": "purpose", "title": "Share your location?"},
+             "description": "Where the person is, as a city.", "display_title": "Checking your location", "name": "get_location",
+             "parameters": {"additionalProperties": false, "properties": {"accuracy": {"minimum": 1, "type": "integer"}, "purpose": {"description": "Why the location is needed.", "type": "string"}}, "required": ["purpose"], "type": "object"}},
+            {"description": "The person's events for a day.", "name": "list_events"},
+        ]}])
+    );
+}
+
+/// The serialization of the generated types leaves out an empty parameters object. It writes a
+/// missing description and a missing approval title as empty text. The Go SDK does the same. The
+/// router refuses an empty description and an empty approval title.
+#[tokio::test]
+async fn an_empty_parameters_object_and_an_empty_approval_are_sent_in_the_generated_form() {
+    let server = Server::start().await;
+
+    let body = synced_connectors(
+        &server,
+        "name: jean\ntools:\n  - name: device\n    tools: [get_location]\n    definitions:\n      - {name: get_location, description: Where the person is., parameters: {}}\n      - {name: list_events, approval: {}}\n",
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        body["tools"][0]["definitions"],
+        json!([
+            {"name": "get_location", "description": "Where the person is."},
+            {"name": "list_events", "description": "", "approval": {"title": ""}},
+        ])
+    );
+}
+
+#[tokio::test]
 async fn leaving_tools_out_sends_no_tool_groups() {
     for declaration in ["name: jean\n", "name: jean\ntools:\n"] {
         let server = Server::start().await;
