@@ -138,7 +138,7 @@ internal APIs. If no tool group contains the tool, `agent.chat()` fails with `Er
 `tool_not_configured`. See
 [Tool calling and dispatch](https://getstream.io/agents/docs/tool-calling-and-dispatch/?server=rust).
 
-### 5. Talk to the agent by voice
+### 5. Call the agent
 
 `join` starts a voice session, and the agent joins a Stream call. Open the link from
 `monitor_url` in a browser to talk to the agent:
