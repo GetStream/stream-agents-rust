@@ -45,9 +45,17 @@ async fn ask(session: &Session, question: &str) -> stream_agents::Result<()> {
     // text of the step.
     let mut step_has_parts = false;
     while let Some(event) = events.next().await {
-        let event = event?;
+        let event = match event {
+            Ok(event) => event,
+            Err(error) => {
+                if step_has_parts {
+                    println!();
+                }
+                return Err(error);
+            }
+        };
         match event.kind.as_str() {
-            "response_delta" => {
+            "response_delta" if !event.text.is_empty() => {
                 print!("{}", event.text);
                 std::io::stdout().flush().ok();
                 step_has_parts = true;
@@ -63,6 +71,11 @@ async fn ask(session: &Session, question: &str) -> stream_agents::Result<()> {
             }
             _ => {}
         }
+    }
+    // A reply can end without a `responded` event, for example when Stream stops the reply.
+    // Print a newline, so that the next reply starts on a new line.
+    if step_has_parts {
+        println!();
     }
     Ok(())
 }
