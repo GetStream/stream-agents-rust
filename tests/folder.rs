@@ -786,7 +786,9 @@ fn a_greeting_that_is_not_text_or_a_mapping_is_refused() {
     let refusal = Folder::load(&root).unwrap_err().to_string();
 
     assert!(
-        refusal.contains("greeting is its text, or a mapping of text and mode"),
+        refusal.contains(
+            "greeting must be a string, or a mapping with the keys \"text\" and \"mode\""
+        ),
         "{refusal}"
     );
 }

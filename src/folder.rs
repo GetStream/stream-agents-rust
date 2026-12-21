@@ -926,8 +926,8 @@ fn named<T: std::str::FromStr>(value: &str, key: &str) -> std::result::Result<Op
         .map_err(|_| format!("{value:?} is not a {key}"))
 }
 
-/// Reads `greeting` as its text alone, such as `greeting: Hello`, or as a mapping of text and
-/// mode. If a greeting has no mode, the mode is variation, as in the Go SDK.
+/// Reads `greeting` as a string, such as `greeting: Hello`, or as a mapping with the keys `text`
+/// and `mode`. If a greeting has no mode, the mode is variation, as in the Go SDK.
 fn greeting(value: &Yaml) -> std::result::Result<Option<types::Greeting>, String> {
     let variation = Some(types::GreetingMode::Variation);
     let Yaml::Hash(fields) = value else {
@@ -935,7 +935,9 @@ fn greeting(value: &Yaml) -> std::result::Result<Option<types::Greeting>, String
             return Ok(None);
         }
         return Ok(Some(types::Greeting {
-            text: scalar(value).ok_or("greeting is its text, or a mapping of text and mode")?,
+            text: scalar(value).ok_or(
+                "greeting must be a string, or a mapping with the keys \"text\" and \"mode\"",
+            )?,
             mode: variation,
         }));
     };
