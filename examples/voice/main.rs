@@ -76,11 +76,14 @@ async fn main() -> stream_agents::Result<()> {
         .await?
         .within(async |session| {
             // The link contains a user token. Do not write the link to logs.
-            if let Ok(link) = agent.monitor_url(session) {
-                println!();
-                println!("  Open this link to talk to Jean:");
-                println!("  {link}");
-                println!();
+            match agent.monitor_url(session) {
+                Ok(link) => {
+                    println!();
+                    println!("  Open this link to talk to Jean:");
+                    println!("  {link}");
+                    println!();
+                }
+                Err(error) => eprintln!("error: {error}"),
             }
 
             // Print a line when a person joins the call or speaks. Print a line when Jean
@@ -91,19 +94,23 @@ async fn main() -> stream_agents::Result<()> {
                     while let Some(event) = session.next_event().await {
                         match event.kind.as_str() {
                             "participant_joined" => {
-                                let participant = event.participant.unwrap_or_default();
-                                let who = if participant.name.is_empty() {
-                                    participant.user_id
+                                // Print the name only. The user ID can identify a person.
+                                let name = event.participant.unwrap_or_default().name;
+                                if name.is_empty() {
+                                    println!("A person is on the call");
                                 } else {
-                                    participant.name
-                                };
-                                println!("{who} is on the call");
+                                    println!("{name} is on the call");
+                                }
                             }
                             "heard" => println!("caller: {}", event.text),
                             "responded" if !event.text.is_empty() => {
                                 println!("jean:   {}", event.text)
                             }
-                            "tool_ran" => println!("        (ran {})", event.frame.text("tool")),
+                            // `tool_started` has the name of the tool. `tool_ran` does not have
+                            // the name of the tool.
+                            "tool_started" => {
+                                println!("        (runs {})", event.frame.text("tool"))
+                            }
                             "error" => eprintln!("error: {}", event.error),
                             _ => {}
                         }
