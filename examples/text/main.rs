@@ -35,7 +35,7 @@ fn read_questions() -> impl Iterator<Item = String> {
         .filter(|line| !line.is_empty())
 }
 
-/// Sends the question to the agent. Then prints each part of the reply when it arrives.
+/// Sends the question to the agent and prints each part of the reply when the part arrives.
 async fn ask(session: &Session, question: &str) -> stream_agents::Result<()> {
     let reply = session.responses.create(question).await?;
     let mut parts = reply.text_stream()?;

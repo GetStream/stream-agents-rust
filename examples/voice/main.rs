@@ -14,8 +14,8 @@
 //!
 //! Run the example from this directory. When the example runs `agent.sync()`, the SDK reads
 //! the agent from `agents/jean`. To use a self-hosted router, also set
-//! `STREAM_ACCELERATION_URL` and `STREAM_ACCELERATION_CUSTOMER_ID`. The link needs
-//! `STREAM_API_KEY` and `STREAM_API_SECRET` in both cases.
+//! `STREAM_ACCELERATION_URL` and `STREAM_ACCELERATION_CUSTOMER_ID`. In both cases, set
+//! `STREAM_API_KEY` and `STREAM_API_SECRET`. The example uses them to create the link.
 
 use serde::Deserialize;
 use stream_agents::schemars::JsonSchema;
@@ -83,9 +83,9 @@ async fn main() -> stream_agents::Result<()> {
                 println!();
             }
 
-            // Print a line when a person joins the call, when the caller speaks, when Jean
-            // replies and when a tool runs. Print each error to stderr. Stop at the end of
-            // the call or when you press Ctrl-C.
+            // Print a line when a person joins the call or speaks. Print a line when Jean
+            // replies or a tool runs. Print each error to stderr. Stop at the end of the call
+            // or when you press Ctrl-C.
             tokio::select! {
                 _ = async {
                     while let Some(event) = session.next_event().await {
