@@ -5,7 +5,8 @@ update, the release, and the design decisions of this crate. Read it before you 
 
 ## Live tests
 
-To run `tests/live.rs` from Docker against a router on the host:
+To run `tests/live.rs` from Docker against a router on the host, create `.env` with
+`STREAM_API_KEY` and `STREAM_API_SECRET` (the call test needs them), then run:
 
 ```bash
 docker run --rm --add-host=host.docker.internal:host-gateway --env-file .env \
