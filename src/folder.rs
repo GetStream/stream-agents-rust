@@ -926,21 +926,31 @@ fn named<T: std::str::FromStr>(value: &str, key: &str) -> std::result::Result<Op
         .map_err(|_| format!("{value:?} is not a {key}"))
 }
 
+/// Reads `greeting` as its text alone, such as `greeting: Hello`, or as a mapping of text and
+/// mode. A greeting that names no mode is a variation, as in the Go SDK.
 fn greeting(value: &Yaml) -> std::result::Result<Option<types::Greeting>, String> {
+    let variation = Some(types::GreetingMode::Variation);
     let Yaml::Hash(fields) = value else {
-        return if value.is_null() {
-            Ok(None)
-        } else {
-            Err("greeting is a mapping of text and mode".into())
-        };
+        if value.is_null() {
+            return Ok(None);
+        }
+        return Ok(Some(types::Greeting {
+            text: scalar(value).ok_or("greeting is its text, or a mapping of text and mode")?,
+            mode: variation,
+        }));
     };
-    let mut greeting = types::Greeting::default();
+    let mut greeting = types::Greeting {
+        mode: variation,
+        ..Default::default()
+    };
     for (key, value) in fields {
         match scalar(key).as_deref() {
             Some("text") => greeting.text = scalar(value).ok_or("greeting.text is a string")?,
             Some("mode") => {
                 let mode = scalar(value).ok_or("greeting.mode is a string")?;
-                greeting.mode = named(&mode, "greeting mode; exact or variation is")?;
+                if !mode.is_empty() {
+                    greeting.mode = named(&mode, "greeting mode; exact or variation is")?;
+                }
             }
             _ => {
                 return Err(format!(
