@@ -60,7 +60,6 @@ Create the directory `agents/myagent` with an `agent.yaml` file:
 
 ```yaml
 name: myagent
-description: A support agent that answers questions about orders.
 ```
 
 Put the system prompt in `agents/myagent/instructions.md`. Then create the agent, sync it and open
