@@ -38,12 +38,32 @@ fn read_questions() -> impl Iterator<Item = String> {
 /// Sends the question to the agent and prints each part of the reply when the part arrives.
 async fn ask(session: &Session, question: &str) -> stream_agents::Result<()> {
     let reply = session.responses.create(question).await?;
-    let mut parts = reply.text_stream()?;
-    while let Some(part) = parts.next().await {
-        print!("{}", part?);
-        std::io::stdout().flush().ok();
+    let mut events = reply.events()?;
+    // A reply can have more than one step, for example text before a tool runs and text
+    // after it. Each step ends with a `responded` event. Print a newline after each step.
+    // If a step has no `response_delta` events, the `responded` event contains the full
+    // text of the step.
+    let mut step_has_parts = false;
+    while let Some(event) = events.next().await {
+        let event = event?;
+        match event.kind.as_str() {
+            "response_delta" => {
+                print!("{}", event.text);
+                std::io::stdout().flush().ok();
+                step_has_parts = true;
+            }
+            "responded" => {
+                if !step_has_parts {
+                    print!("{}", event.text);
+                }
+                if step_has_parts || !event.text.is_empty() {
+                    println!();
+                }
+                step_has_parts = false;
+            }
+            _ => {}
+        }
     }
-    println!();
     Ok(())
 }
 
