@@ -90,7 +90,7 @@ async fn main() -> stream_agents::Result<()> {
                 _ = async {
                     while let Some(event) = session.next_event().await {
                         match event.kind.as_str() {
-                            "joined" => {
+                            "participant_joined" => {
                                 let participant = event.participant.unwrap_or_default();
                                 let who = if participant.name.is_empty() {
                                     participant.user_id

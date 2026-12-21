@@ -87,7 +87,9 @@ async fn main() -> stream_agents::Result<()> {
         .within(async |session| {
             println!("Ask Jean something. Press Ctrl-D to quit.");
             for question in read_questions() {
-                ask(session, &question).await?;
+                if let Err(error) = ask(session, &question).await {
+                    eprintln!("error: {error}");
+                }
             }
             Ok(())
         })
