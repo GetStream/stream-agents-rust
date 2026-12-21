@@ -288,7 +288,7 @@ agent.knowledge()?.add_url("https://example.com/pricing", "Pricing", "", Some(24
 `sync` stores the directory as a config in one request, and `.agent_sync` records its
 fingerprint, so syncing on every startup sends nothing when nothing changed. A key
 `agent.yaml` does not know is refused; besides the models it takes `harness`, `subagent`,
-`greeting` (`{text, mode}`), `connectors`, `sandbox`, `dispatch`, and `floor_control`, the model
+`greeting` (the text alone, or a mapping of `text` and `mode`), `connectors`, `sandbox`, `dispatch`, and `floor_control`, the model
 that controls the agent's floor and how long a caller may wait once they stop
 (`{model: stream/chorus-asr, max_wait_ms: 800}`, with `max_wait_ms` optional; `{}` for the default
 flow controller, sent as written; left out, the stored choice stays). A

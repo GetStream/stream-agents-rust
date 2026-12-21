@@ -260,6 +260,25 @@ async fn agent_yaml_names_the_harness_and_the_code_its_subagent_and_sandbox() {
 }
 
 #[tokio::test]
+async fn sync_sends_a_greeting_as_text_with_mode_variation() {
+    let server = Server::start().await;
+    synced(&server);
+    let root = tempfile::tempdir().unwrap();
+    write(root.path(), "agent.yaml", "name: jean\ngreeting: Hello.\n");
+    let agent = Agent::from_folder(root.path())
+        .unwrap()
+        .client(server.client());
+
+    agent.sync().await.unwrap();
+
+    let body = server.request(Method::POST, "/v1/agents/sync").body;
+    assert_eq!(
+        body["greeting"],
+        json!({"text": "Hello.", "mode": "variation"})
+    );
+}
+
+#[tokio::test]
 async fn a_config_naming_a_harness_this_sdk_does_not_list_still_reads() {
     // Harness and Sandbox list one value each today; a second one is still a value the spec
     // does not list yet.

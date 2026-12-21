@@ -709,13 +709,88 @@ fn the_declaration_names_a_harness_and_refuses_the_keys_it_no_longer_takes() {
         "harness: fancy\n",
         "speed: 1.1\n",
         "thinking_llm: openai/gpt-5.6-sol\n",
-        "greeting: Hello.\n",
         "greeting:\n  text: Hello.\n  mode: loud\n",
     ] {
         let (_temporary, root) = directory("jean");
         write(&root, "agent.yaml", declaration);
         assert!(Folder::load(&root).is_err(), "accepted {declaration:?}");
     }
+}
+
+fn greeting(declaration: &str) -> Option<types::Greeting> {
+    let (_temporary, root) = directory("jean");
+    write(&root, "agent.yaml", format!("name: jean\n{declaration}"));
+    Folder::load(&root).unwrap().settings.greeting
+}
+
+#[test]
+fn a_greeting_as_text_has_mode_variation() {
+    assert_eq!(
+        greeting("greeting: Hello.\n"),
+        Some(types::Greeting {
+            text: "Hello.".into(),
+            mode: Some(types::GreetingMode::Variation),
+        })
+    );
+}
+
+#[test]
+fn an_empty_greeting_has_empty_text() {
+    assert_eq!(
+        greeting("greeting: \"\"\n"),
+        Some(types::Greeting {
+            text: String::new(),
+            mode: Some(types::GreetingMode::Variation),
+        })
+    );
+}
+
+#[test]
+fn a_greeting_without_mode_has_mode_variation() {
+    for declaration in [
+        "greeting:\n  text: Hello.\n",
+        "greeting:\n  text: Hello.\n  mode: \"\"\n",
+    ] {
+        assert_eq!(
+            greeting(declaration),
+            Some(types::Greeting {
+                text: "Hello.".into(),
+                mode: Some(types::GreetingMode::Variation),
+            }),
+            "{declaration:?}"
+        );
+    }
+}
+
+#[test]
+fn a_greeting_with_mode_exact_has_mode_exact() {
+    assert_eq!(
+        greeting("greeting:\n  text: Hello.\n  mode: exact\n"),
+        Some(types::Greeting {
+            text: "Hello.".into(),
+            mode: Some(types::GreetingMode::Exact),
+        })
+    );
+}
+
+#[test]
+fn a_greeting_with_no_value_is_none() {
+    assert_eq!(greeting("greeting:\n"), None);
+}
+
+#[test]
+fn a_greeting_that_is_not_text_or_a_mapping_is_refused() {
+    let (_temporary, root) = directory("jean");
+    write(&root, "agent.yaml", "name: jean\ngreeting: [Hello.]\n");
+
+    let refusal = Folder::load(&root).unwrap_err().to_string();
+
+    assert!(
+        refusal.contains(
+            "greeting must be a string, or a mapping with the keys \"text\" and \"mode\""
+        ),
+        "{refusal}"
+    );
 }
 
 #[test]
