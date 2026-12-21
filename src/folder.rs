@@ -927,7 +927,7 @@ fn named<T: std::str::FromStr>(value: &str, key: &str) -> std::result::Result<Op
 }
 
 /// Reads `greeting` as its text alone, such as `greeting: Hello`, or as a mapping of text and
-/// mode. A greeting that names no mode is a variation, as in the Go SDK.
+/// mode. If a greeting has no mode, the mode is variation, as in the Go SDK.
 fn greeting(value: &Yaml) -> std::result::Result<Option<types::Greeting>, String> {
     let variation = Some(types::GreetingMode::Variation);
     let Yaml::Hash(fields) = value else {

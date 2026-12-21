@@ -724,7 +724,7 @@ fn greeting(declaration: &str) -> Option<types::Greeting> {
 }
 
 #[test]
-fn a_greeting_as_text_uses_mode_variation() {
+fn a_greeting_as_text_has_mode_variation() {
     assert_eq!(
         greeting("greeting: Hello.\n"),
         Some(types::Greeting {
@@ -735,7 +735,7 @@ fn a_greeting_as_text_uses_mode_variation() {
 }
 
 #[test]
-fn an_empty_greeting_gives_empty_text() {
+fn an_empty_greeting_has_empty_text() {
     assert_eq!(
         greeting("greeting: \"\"\n"),
         Some(types::Greeting {
@@ -746,7 +746,7 @@ fn an_empty_greeting_gives_empty_text() {
 }
 
 #[test]
-fn a_greeting_without_mode_uses_mode_variation() {
+fn a_greeting_without_mode_has_mode_variation() {
     for declaration in [
         "greeting:\n  text: Hello.\n",
         "greeting:\n  text: Hello.\n  mode: \"\"\n",
@@ -763,7 +763,7 @@ fn a_greeting_without_mode_uses_mode_variation() {
 }
 
 #[test]
-fn a_greeting_with_mode_exact_uses_mode_exact() {
+fn a_greeting_with_mode_exact_has_mode_exact() {
     assert_eq!(
         greeting("greeting:\n  text: Hello.\n  mode: exact\n"),
         Some(types::Greeting {
@@ -774,7 +774,7 @@ fn a_greeting_with_mode_exact_uses_mode_exact() {
 }
 
 #[test]
-fn a_greeting_with_no_value_gives_no_greeting() {
+fn a_greeting_with_no_value_is_none() {
     assert_eq!(greeting("greeting:\n"), None);
 }
 
