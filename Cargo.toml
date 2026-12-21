@@ -45,7 +45,7 @@ rand = "0.10"
 
 [dev-dependencies]
 axum = { version = "0.8", features = ["ws"] }
-tokio = { version = "1.53", features = ["rt-multi-thread", "net"] }
+tokio = { version = "1.53", features = ["rt-multi-thread", "net", "signal"] }
 tempfile = "3"
 rcgen = "0.14.10"
 tokio-rustls = "0.26"

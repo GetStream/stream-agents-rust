@@ -165,6 +165,13 @@ println!("{token}");
 
 The other arguments are the team, the usage categories and the validity in seconds.
 
+## More Examples
+
+- [text](https://github.com/GetStream/stream-agents-rust/tree/main/examples/text): a text
+  agent that replies to your questions in the terminal.
+- [voice](https://github.com/GetStream/stream-agents-rust/tree/main/examples/voice): a voice
+  agent that talks with you on a Stream call in your browser.
+
 ## What else is in the box
 
 - **Agents as code.** Keep the agent's config, instructions, skills, knowledge and simulations in
