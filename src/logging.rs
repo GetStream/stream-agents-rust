@@ -60,3 +60,4 @@ impl fmt::Debug for Logging {
         })
     }
 }
+// PLA-421: temporary change to trigger a CodeQL scan.
