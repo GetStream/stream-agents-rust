@@ -568,12 +568,15 @@ pub struct AddTrunkNumberRequest {
     )]
     pub tags: ::std::collections::BTreeMap<::std::string::String, ::std::string::String>,
 }
-///The tools of an agent on a phone call: end the call, press keys and transfer. A tool that you set replaces all stored settings of that tool.
+///The tools of an agent on a phone call: end the call, press keys, hear keys and transfer. A tool that you set replaces all stored settings of that tool, except that a transfer sent without sip_destinations keeps the stored SIP destinations.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default, PartialEq)]
 pub struct AgentCalls {
     ///The tool that lets the agent end the call. The tool is off by default.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub end_call: ::std::option::Option<EndCallSettings>,
+    ///The settings for the keys that a person on the phone presses. When enabled, the agent gets the keys as a message from that person. The keypad is off by default. The agent gets the keys the way it gets speech. The session and chat logs store them, so do not collect a secret such as a PIN by keypad.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub keypad: ::std::option::Option<KeypadSettings>,
     ///The tool that lets the agent press keys on the call, for example to use a phone menu. The tool is on by default.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub press: ::std::option::Option<PressSettings>,
@@ -873,7 +876,7 @@ pub struct AgentConfigRequest {
     ///The text agents of the app that this text agent can give work to, as tools of its model. Each agent must be a text agent that has no agents. The list must not contain this agent. If you do not set it in an update, the stored list does not change.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub agents: ::std::option::Option<::std::vec::Vec<ChildAgent>>,
-    ///The tools of the agent on a phone call: end the call, press keys and transfer. If you do not set a tool in an update, the stored settings of that tool do not change. A tool that you set replaces all stored settings of that tool.
+    ///The tools of the agent on a phone call: end the call, press keys, hear keys and transfer. If you do not set a tool in an update, the stored settings of that tool do not change. A tool that you set replaces all stored settings of that tool, except that a transfer sent without sip_destinations keeps the stored SIP destinations.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub calls: ::std::option::Option<AgentCalls>,
     ///The lines where the agent answers in addition to Stream Chat: a WhatsApp number, a number for text messages or an iMessage line. Connect each line with POST /v1/agents/channels first.
@@ -1146,7 +1149,7 @@ pub struct AgentLimits {
     ///Maximum duration of a voice session in seconds before the router ends the call automatically. Omitted is 1800 (30 minutes); 0 means unlimited. Can be overridden per call through the session API.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub max_duration_seconds: ::std::option::Option<i64>,
-    ///Maximum time in seconds a voice session may remain idle with no conversation activity before the router ends the call automatically. Omitted is 60 (60 seconds). Must be at least 1; 0 is not allowed.
+    ///Maximum time in seconds a voice session may remain idle with no conversation activity before the router ends the call automatically. A call that is not a phone call is also idle while only the agent is in it. Omitted is 60 (60 seconds). Must be at least 1; 0 is not allowed.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub max_idle_timeout_seconds: ::std::option::Option<i64>,
 }
@@ -1682,8 +1685,14 @@ pub struct AttachedNumber {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub agent_config_id: ::std::option::Option<::std::string::String>,
     pub route_id: ::std::string::String,
-    ///The SIP URI that the vendor sends the calls to: the Stream trunk with the number as the user part, for example sip:+15125551234@sip.stream-io-api.com.
+    ///The password your carrier uses to sign in to the Stream trunk. Set it at your carrier together with sip_username. It is set only for a number on your own SIP trunk. An attach of a number that is already attached does not return it, so save it and keep it secret.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sip_password: ::std::option::Option<::std::string::String>,
+    ///The SIP URI that the vendor sends the calls to: the Stream trunk with the number as the user part, for example sip:+15125551234@sip.stream-io-api.com. For a number on your own SIP trunk, set your carrier to send the calls to this URI.
     pub sip_uri: ::std::string::String,
+    ///The username your carrier uses to sign in to the Stream trunk. Set it at your carrier together with sip_password. It is set only for a number on your own SIP trunk.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sip_username: ::std::option::Option<::std::string::String>,
     pub trunk_id: ::std::string::String,
 }
 ///`AudioSource`
@@ -2038,7 +2047,7 @@ pub struct AuthorizationRequest {
     ///The email address of the end user. For a connection that a user owns, if the connector sets owner_email, the account that the user signs in with must have this email address.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub email: ::std::option::Option<::std::string::String>,
-    ///The page of your app where the browser goes when the consent ends. The router adds connection_id and status to its query. By default, the browser goes to the dashboard. It must be an absolute https URL. For a native app, use its private-use scheme in reverse domain form, for example com.example.app:/connected.
+    ///The page of your app where the browser goes when the consent ends. The router adds connection_id and status to its query. By default, the browser goes to the dashboard. It must be an absolute https URL. For a native app, use its private-use scheme in reverse domain form, for example com.example.app:/connected. It needs no entry in allowed_return_urls of the app policy.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub return_url: ::std::option::Option<::std::string::String>,
 }
@@ -3316,7 +3325,7 @@ pub struct ChannelLimits {
     ///How many at once, for a calling channel.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub concurrent: ::std::option::Option<i64>,
-    ///The destination countries allowed, as ISO 3166-1 alpha-2 codes. Absent or empty allows any; in overrides, a non-empty list replaces the tier's.
+    ///The destination countries allowed, as ISO 3166-1 alpha-2 codes. Absent or empty allows any; in overrides, a non-empty list replaces the tier's. A call transferred to a SIP address is not checked against it, since a SIP address has no country.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub countries: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     ///How many a UTC day: messages, or minutes for a calling channel.
@@ -3591,6 +3600,58 @@ pub struct CommandReceipt {
     ///The state of the command when the router answered the request: queued, thinking, writing, tools, completed, failed, cancelled or interrupted. The router does not run an interrupted command again.
     pub state: ::std::string::String,
     pub user_message_id: ::std::string::String,
+}
+///Confirms a consent whose browser went back to the return_url with the status awaiting_confirmation. Only the user of the session can confirm it.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
+pub struct ConfirmConsentCommand {
+    ///The authorization_id in the query of the return_url.
+    pub authorization_id: ::std::string::String,
+    ///The confirmation_code in the query of the return_url.
+    pub confirmation_code: ::std::string::String,
+    #[serde(rename = "type")]
+    pub type_: ConfirmConsentCommandType,
+}
+///`ConfirmConsentCommandType`
+#[derive(
+    ::serde::Deserialize, ::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
+)]
+pub enum ConfirmConsentCommandType {
+    #[serde(rename = "confirm_consent")]
+    ConfirmConsent,
+    /// A value this SDK's spec does not list, as the router sent it.
+    #[serde(untagged)]
+    Unlisted(::std::string::String),
+}
+impl ::std::fmt::Display for ConfirmConsentCommandType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::ConfirmConsent => f.write_str("confirm_consent"),
+            Self::Unlisted(ref value) => f.write_str(value),
+        }
+    }
+}
+impl ::std::str::FromStr for ConfirmConsentCommandType {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "confirm_consent" => Ok(Self::ConfirmConsent),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ConfirmConsentCommandType {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ConfirmConsentCommandType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 ///The credentials of a phone line of the app.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, Default)]
@@ -3951,9 +4012,9 @@ pub struct ConnectionTool {
     ///The scopes that the connector declares for a call of the tool.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub needs_scopes: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
-    ///If true, the tool only reads data: on the latest revision of the connector for MCP tools, and on both the connection's revision (at this digest) and the latest revision for HTTP tools. Beside a sensitive connector, an agent config accepts such a tool without require_approval by name for MCP, or at the latest revision's schema_digest for HTTP.
+    ///If true, the tool only reads data on the latest revision of the connector. For an HTTP tool, it also only reads on the connection's revision at this digest. For an MCP tool, it also only reads on the connection's revision if a later revision changes fields that the connection uses. Beside a sensitive connector, an agent config accepts such a tool without require_approval by name for MCP, or at the latest revision's schema_digest for HTTP.
     pub read_only: bool,
-    ///The SHA-256 digest of the tool definition. If an agent config grants the tool without a schema_digest, a session pins the tool at this digest. If the digest changes, sessions do not use the tool until you approve it again.
+    ///The SHA-256 digest of the tool definition. If an agent config grants the tool without a schema_digest, a session pins the tool at this digest. If the digest changes, sessions do not use the tool until you approve it again. For a tool of a built-in connector, Stream may have approved the new definition already. Then sessions keep using the tool and you do not approve it. If the description holds a value of the connection, such as the id of the signed-in user, Stream approves the digest with that value replaced, so the approved digest is not this one: a session that leaves the tool out logs it as masked_digests. A digest that an agent config sets is not covered by Stream's approval: save the config again with the new digest.
     pub schema_digest: ::std::string::String,
 }
 ///`ConnectionToolApproval`
@@ -4000,7 +4061,7 @@ pub struct ConnectionUse {
 ///The result of a validate of a connection. The router asks the provider for the tools with the credential of the connection.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct ConnectionValidation {
-    ///The names of the pinned tools whose schema at the provider changed, sorted. It is present only with needs_reapproval. The name (instructions) means that the MCP server of a custom connector changed its instructions.
+    ///The names of the pinned tools whose schema at the provider changed, sorted. A tool of a built-in connector that Stream approved at its new schema is not in the list. It is present only with needs_reapproval. The name (instructions) means that the MCP server of a custom connector changed its instructions.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub changed_tools: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     ///The time when the router listed the tools. It is absent if the validate did not list the tools.
@@ -4029,7 +4090,7 @@ pub struct ConnectionValidationRequest {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub tools: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
-///The result of a validate. With connected, the credential works and the router listed the tools. With pending, the connection has no credentials. With needs_reauthorization, the provider does not accept the credential: connect the connection again. If the code is connector_credential_rejected, save the credentials again. With needs_scopes, the grant does not have all the scopes that the tools need: missing_scopes has them. With needs_reapproval, the provider changed the schema of a pinned tool, and sessions do not use the tool until you approve it again: changed_tools has the tools. With failed, the router could not list the tools, or the provider refused a consent (code connector_consent_refused): error has the reason.
+///The result of a validate. With connected, the credential works and the router listed the tools. With pending, the connection has no credentials. With needs_reauthorization, the provider does not accept the credential: connect the connection again. If the code is connector_credential_rejected, save the credentials again. With needs_scopes, the grant does not have all the scopes that the tools need: missing_scopes has them. With needs_reapproval, the provider changed the schema of a pinned tool, and sessions do not use the tool until you approve it again: changed_tools has the tools. A tool of a built-in connector that Stream approved at its new schema is not one of them. With failed, the router could not list the tools, or the provider refused a consent (code connector_consent_refused): error has the reason.
 #[derive(
     ::serde::Deserialize, ::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
 )]
@@ -4136,7 +4197,7 @@ pub struct Connector {
     pub refresh_ttl_seconds: ::std::option::Option<i64>,
     ///The revision of the connector. A new connection uses the latest revision.
     pub revision: i64,
-    ///If true, the router revokes the grant at the provider when it deletes a connection. It is present only for a custom connector.
+    ///If true, the router revokes an OAuth grant at the provider when you delete a connection, user, or your OAuth client, or run a forced connector delete. It also revokes the grant when a consent ends with account_mismatch. After an OAuth reconnect or PUT /v1/agents/connections/{id}/credentials, the router revokes the old grant if neither the access nor refresh token is reused. It is present only for a custom connector.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub revoke_on_delete: ::std::option::Option<bool>,
     ///Access to the API of the provider from the sandbox of an agent. The code in the sandbox does not get the credential of the connection. It is absent if the connector gives no access from a sandbox.
@@ -4974,7 +5035,7 @@ impl ::std::convert::TryFrom<::std::string::String> for ConnectorSourceKind {
 pub struct ConnectorToolGrant {
     ///The name of the tool in the connector.
     pub name: ::std::string::String,
-    ///The SHA-256 of the name, description and input schema of the tool. If the schema changes, the agent no longer gets the tool. You must set it in a fixed binding. In a session binding, by default, the first session of each connection pins the current digest.
+    ///The SHA-256 of the name, description and input schema of the tool. If the schema changes, the agent no longer gets the tool. Save the config again with the new digest. Stream's approval of a new schema does not give the tool back while you set the digest here. You must set it in a fixed binding. In a session binding, by default, the first session of each connection pins the current digest.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub schema_digest: ::std::option::Option<::std::string::String>,
 }
@@ -5435,7 +5496,7 @@ pub struct CreateSessionRequest {
     ///How the router sends the earlier conversation of a continued session to the model. A field that you set replaces the same field of the agent config and of the policies of the app and the organization. The session stores these values and uses them when it opens again. Only a server-side caller can set it.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub resume_history: ::std::option::Option<ResumeHistory>,
-    ///The page of your app that the browser returns to after a login or a consent that the chat requires. The browser gets connection_id and status in the query. By default, the browser goes back to the dashboard. The URL must follow the rules of return_url of createAuthorization.
+    ///The page of your app that the browser returns to after a login or a consent that the chat requires. The browser gets connection_id and status in the query. If the app policy sets require_consent_confirmation, the status for a native app scheme or a loopback http URL can be awaiting_confirmation. By default, the browser goes back to the dashboard. The URL must follow the rules of return_url of createAuthorization. A return_url from a client device must also match an entry in allowed_return_urls of the app policy. When you continue or fork a session that a client device opened, the new session keeps the return_url only while an entry still matches it. Otherwise the return_url is dropped, and the continue or fork still succeeds. A fork that a client device makes is checked the same way, whoever opened the session it forks.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub return_url: ::std::option::Option<::std::string::String>,
     ///The model for web search, or none for no search tool. Only a server-side caller can set it. By default, the session uses the search of the agent config, or search-fast if there is no config.
@@ -5707,7 +5768,7 @@ pub struct CustomConnectorRequest {
     pub client: ::std::option::Option<ConnectorClient>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub description: ::std::option::Option<::std::string::String>,
-    ///The URL of the MCP server, over Streamable HTTP. It must be a public https URL with no userinfo, query or fragment. You cannot set both endpoint and http.
+    ///The URL of the MCP server, over Streamable HTTP. It must be a public https URL with no userinfo, query or fragment. You must set it for a new MCP connector. If you set neither endpoint nor http in an update of an MCP connector, the stored URL does not change. The router does not show it after it stores it. You cannot set both endpoint and http.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub endpoint: ::std::option::Option<::std::string::String>,
     ///An HTTP API and its tools, in place of an MCP server. You cannot set both endpoint and http.
@@ -5725,16 +5786,16 @@ pub struct CustomConnectorRequest {
     ///The connections that pause together after the provider answers 429. The router pauses the calls until the Retry-After time passes. By default, a 429 pauses no call.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub rate_limit_per: ::std::option::Option<ConnectorRateLimitScope>,
-    ///If true, each tool of the MCP server only reads. Set it for a sensitive connector whose tools never write, so that an agent config can grant them. The router trusts each tool that the server lists, now and later. Set it only for a server that you control. You can set it only with endpoint. By default, the tools of the connector can write.
+    ///If true, each tool of the MCP server only reads. Set it for a sensitive connector whose tools never write, so that an agent config can grant them. The router trusts each tool that the server lists, now and later. Set it only for a server that you control. You can set read_only only for an MCP connector. Set it with endpoint, or without endpoint in an update that keeps the stored endpoint. For an http connector, set read_only on each tool in http.tools that only reads. You cannot set both read_only and read_only_tools. By default, the tools of the connector can write.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub read_only: ::std::option::Option<bool>,
-    ///The names of the tools of the MCP server that only read, for a server that also has tools that write. You can set it only with endpoint, and not with read_only.
+    ///The names of the tools of the MCP server that only read, for a server that also has tools that write. You can set read_only_tools only for an MCP connector. Set it with endpoint, or without endpoint in an update that keeps the stored endpoint. For an http connector, set read_only on each tool in http.tools that only reads. You cannot set both read_only and read_only_tools.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub read_only_tools: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     ///The lifetime of a refresh token, in seconds, from each time the provider issues one. It needs oauth2_code in schemes. By default, a connection does not know when its refresh token expires.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub refresh_ttl_seconds: ::std::option::Option<i64>,
-    ///If true, the router revokes the grant at the revocation_endpoint of the provider (RFC 8414) when it deletes a connection. It does the same when it deletes the user of the connection, the OAuth client of the app or the connector. It needs oauth2_code in schemes.
+    ///If true, the router revokes an OAuth grant at the provider's revocation_endpoint (RFC 8414). Revocation runs when you delete a connection, user, or your OAuth client, or run a forced connector delete. It also runs when a consent ends with account_mismatch. After an OAuth reconnect or PUT /v1/agents/connections/{id}/credentials, the router revokes the old grant if neither the access nor refresh token is reused. If you set revoke_on_delete to true, schemes must include oauth2_code. By default, the router does not revoke grants.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub revoke_on_delete: ::std::option::Option<bool>,
     ///The auth schemes that a connection can use. Each scheme must be available on this deployment. The schemes must be unique. A custom connector cannot use oauth2_client_credentials. An http custom connector cannot use oauth2_code. If you set oauth2_code, client.registration must not be empty.
@@ -7912,6 +7973,19 @@ impl ::std::convert::TryFrom<::std::string::String> for InvocationErrorType {
         value.parse()
     }
 }
+///`KeypadSettings`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default, PartialEq)]
+pub struct KeypadSettings {
+    ///If true, the agent hears the keys that a person on the phone presses. Defaults to false.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    ///The key that sends the keys pressed before it to the agent. Available values: "#", "*", "". The value "" means that only wait_ms sends them. Defaults to "#".
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub end_key: ::std::option::Option<::std::string::String>,
+    ///How long to wait, in milliseconds, after the last key. When the time has passed, the agent gets the keys pressed so far. Defaults to 2000.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub wait_ms: ::std::option::Option<i64>,
+}
 ///`KnowledgeDocument`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, Default)]
 pub struct KnowledgeDocument {
@@ -8650,6 +8724,9 @@ pub struct LimitWindow {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Limits {
+    ///Models that organizations on this tier can route to, as provider/model. All models are allowed by default.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub allowed_models: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     ///Limits on each messaging and calling channel, by channel name (sms, whatsapp, rcs, imessage, voice, ...).
     #[serde(
         default,
@@ -8659,6 +8736,9 @@ pub struct Limits {
     ///The balance, in micros, under which the organization is warned.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub low_balance_micros: ::std::option::Option<i64>,
+    ///Maximum estimated cost of one request, in millionths of a dollar. The value 0 means no limit.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_request_cost_micros: ::std::option::Option<i64>,
     ///Bounds of the organization's sandboxes.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub sandbox: ::std::option::Option<SandboxLimits>,
@@ -9899,7 +9979,7 @@ pub struct PlaceCallRequest {
         skip_serializing_if = ":: std :: collections :: BTreeMap::is_empty"
     )]
     pub custom: ::std::collections::BTreeMap<::std::string::String, ::std::string::String>,
-    ///If true, the vendor of the number reports whether an answering machine answers the call. For a machine, the agent does the action in the phone.voicemail field of the session. A vendor that cannot detect machines ignores it.
+    ///If true, the vendor of the number reports whether an answering machine answers the call. For a machine, the agent does the action in the phone.voicemail field of the session. A vendor that cannot detect machines ignores it. For such a vendor and for your own SIP trunk, the router decides from the first words on the call whether a machine answers. The router does this only if the session sets phone.voicemail and phone.vendor_call_id.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub detect_voicemail: ::std::option::Option<bool>,
     ///One of your phone numbers. The person sees this number.
@@ -9939,12 +10019,15 @@ pub struct PlacedCall {
     pub vendor: ::std::option::Option<::std::string::String>,
     pub vendor_call_id: ::std::string::String,
 }
-///The policy of an organization or an app: data handling, prompt injection, allowed models and usage labels. If you do not set a field, the policy has no value for it, and the value of the other level applies.
+///The policy of an organization or an app: data handling, prompt injection, allowed models and usage labels. If you do not set a field, the policy has no value for it, and the value of the other level applies. The exception is allowed_return_urls, which only the app policy has.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default, PartialEq)]
 pub struct Policy {
     ///The models that the router can route requests to, as provider/model, in all modalities. Each model must be available on this deployment or be a custom model. By default, all models are allowed. With an empty list, no model is allowed. The router refuses a request if all of its models are outside the list. A failover never uses such a model.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub allowed_models: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    ///The return URLs that a client device of the app can send as return_url when it creates a session. A return_url from a client device must match one entry, so with no entry a device cannot set one. A return_url from your backend needs no entry. When you continue or fork a session that a client device opened, the new session keeps the return_url only while an entry still matches it. Otherwise the return_url is dropped, and the continue or fork still succeeds. A fork that a client device makes is checked the same way, whoever opened the session it forks. An entry matches a URL with the same scheme, host, port and path, and the router ignores the query of the URL. An entry that ends in /* also matches each path under it, for example https://app.example/connected/*. An http loopback entry with no port matches each port. An entry must not have a query. Set this list only in the app policy.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub allowed_return_urls: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     ///The balance warning threshold of the organization, in millionths of a dollar. At or below it, each response to a backend has the header X-Stream-Balance-Warning: low. The stream event destinations of the organization get one account.balance_low event. It overrides the threshold of the tier and the threshold that Stream set for the organization. By default, one of those applies. You can set it only in the organization policy.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub balance_warning_micros: ::std::option::Option<i64>,
@@ -9961,6 +10044,9 @@ pub struct Policy {
     pub prompt_injection_fail_closed: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub quota: ::std::option::Option<Quota>,
+    ///If true, a consent that a session starts with a return_url of a native app scheme or a loopback http URL connects only after the user of the session confirms it. The browser goes back to return_url with status awaiting_confirmation, authorization_id and confirmation_code, and the client of the session sends them in a confirm_consent frame on the events socket of the session (/v1/agents/sessions/{id}/events). Set it only in the app policy.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub require_consent_confirmation: ::std::option::Option<bool>,
     ///If true, the router never writes the data of the app to the Stream app of the router in app mode, also when the app has no registered Stream app of its own. The app can only read the data that it wrote there before. A true value in the organization policy or the app policy applies to the app. In the organization policy, only the operator of the router can change it. If you do not set it in an update of the organization policy, the stored value does not change.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub require_own_stream_app: ::std::option::Option<bool>,
@@ -10082,13 +10168,7 @@ pub struct Price {
     ///If true, the entry is for work with the customer's own key, which the vendor bills to the customer. Only a BYOK entry prices this work, and a BYOK entry prices no other work.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub byok: ::std::option::Option<bool>,
-    ///The price change that set the price. For an entry in force, it is the price_version of each usage row that it prices. It is absent for a model that the deployment runs itself and that no price change prices.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub change: ::std::option::Option<::std::string::String>,
-    ///It is present only in upcoming. The reason for the price change.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub description: ::std::option::Option<::std::string::String>,
-    ///The time when the price took effect or takes effect. It is absent if no price change set it.
+    ///The time when the price took effect. It is absent if no price change set it.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub effective_at: ::std::option::Option<::std::string::String>,
     ///If true, the work is free.
@@ -10119,9 +10199,6 @@ pub struct Price {
         skip_serializing_if = ":: std :: collections :: BTreeMap::is_empty"
     )]
     pub when: ::std::collections::BTreeMap<::std::string::String, ::std::string::String>,
-    ///It is present only in upcoming. If true, the router stops pricing the item from effective_at.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub withdrawn: ::std::option::Option<bool>,
 }
 ///`PriceChange`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
@@ -10516,8 +10593,6 @@ pub struct Prices {
     pub at: ::std::string::String,
     ///All items with a price now, by modality, provider, model and region. The BYOK price of an item comes after its price without BYOK.
     pub entries: ::std::vec::Vec<Price>,
-    ///The prices from the price changes after at, soonest first.
-    pub upcoming: ::std::vec::Vec<Price>,
 }
 ///The time that the provider stores the tools and instructions of the agent in its cache, if the provider lets a request set it. Use 1h for an agent with a long shared prefix and turns that are minutes apart. Cache writes cost more with 1h. The router meters these writes as cache_write_1h_input_tokens.
 #[derive(
@@ -12546,10 +12621,10 @@ pub struct SessionPhone {
     ///The vendor that carries the outbound call.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub vendor: ::std::option::Option<::std::string::String>,
-    ///The ID of the outbound call at the vendor, for a call that the agent placed. Without it, the agent cannot press keys.
+    ///The ID of the outbound call at the vendor, for a call that the agent placed. Set it so that the agent can press keys and the router can detect an answering machine from the first words on the call.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub vendor_call_id: ::std::option::Option<::std::string::String>,
-    ///The action of the agent when an answering machine answers the placed call. The router uses the verdict of the vendor if the placed call sets detect_voicemail. By default, the agent talks to a machine as to a person.
+    ///The action of the agent when an answering machine answers the placed call. The router uses the verdict of the vendor if the placed call sets detect_voicemail. If the vendor of the number cannot detect machines and the session sets vendor_call_id, the router detects them from the first words on the call. By default, the agent talks to a machine as to a person.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub voicemail: ::std::option::Option<SessionVoicemail>,
 }
@@ -13589,6 +13664,20 @@ impl ::std::convert::TryFrom<::std::string::String> for SimulationRunState {
         value.parse()
     }
 }
+///`SipTransferDestination`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq, Default)]
+pub struct SipTransferDestination {
+    ///The name of the destination for the agent, for example Support.
+    pub name: ::std::string::String,
+    ///The SIP address of the destination, for example sips:queue@pbx.example.com. Use sips: for TLS. The host must be a name, not an IP address. Only a call on a Telnyx or Twilio number can transfer to it.
+    pub sip_uri: ::std::string::String,
+    ///If true, the agent tells the person who answers about the caller before it connects the call.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub warm: ::std::option::Option<bool>,
+    ///The condition for the agent to transfer the call to this destination, in plain words.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub when: ::std::option::Option<::std::string::String>,
+}
 ///`SipTrunk`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, PartialEq)]
 pub struct SipTrunk {
@@ -14299,7 +14388,7 @@ pub struct SyncAgentRequest {
     ///The last_change from GET /v1/agents/configs/{id}/changes. The sync does not fail with unsynced_changes for this change or for older changes.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub base_change: ::std::option::Option<::std::string::String>,
-    ///The tools of the agent on a phone call: end the call, press keys and transfer. If you do not set a tool, the stored settings of that tool do not change. A tool that you set replaces all stored settings of that tool.
+    ///The tools of the agent on a phone call: end the call, press keys, hear keys and transfer. If you do not set a tool, the stored settings of that tool do not change. A tool that you set replaces all stored settings of that tool, except that a transfer sent without sip_destinations keeps the stored SIP destinations.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub calls: ::std::option::Option<AgentCalls>,
     ///The lines where the agent answers in addition to Stream Chat: a WhatsApp number, a number for text messages or an iMessage line. The agent answers on a line only after you connect it with POST /v1/agents/channels. For a line that is not connected, the response has a warning.
@@ -15480,7 +15569,7 @@ pub struct TransferCallRequest {
         skip_serializing_if = ":: std :: collections :: BTreeMap::is_empty"
     )]
     pub tags: ::std::collections::BTreeMap<::std::string::String, ::std::string::String>,
-    ///The phone number of the person to add to the call.
+    ///The phone number of the person to add to the call. To transfer to a SIP address, set it as sip_uri in a SIP destination of the agent config.
     pub to: ::std::string::String,
 }
 ///`TransferDestination`
@@ -15500,12 +15589,15 @@ pub struct TransferDestination {
 ///`TransferSettings`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default, PartialEq)]
 pub struct TransferSettings {
-    ///The numbers that the agent can transfer the call to, each with a name. The names must be unique. The router compares them without letter case and without spaces at the start and the end.
+    ///The numbers that the agent can transfer the call to, each with a name. The names must be unique, also among sip_destinations. The router compares them without letter case and without spaces at the start and the end.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub destinations: ::std::option::Option<::std::vec::Vec<TransferDestination>>,
     ///If true, the agent gets the tool. Defaults to true.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
+    ///The SIP addresses that the agent can transfer the call to, each with a name. The names must be unique, also among destinations. If you do not set it in an update, the stored SIP destinations do not change.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sip_destinations: ::std::option::Option<::std::vec::Vec<SipTransferDestination>>,
 }
 ///Options for a text-to-speech voice. If you set an option that only some models support, the router selects only a model that supports it.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default, PartialEq)]
