@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use reqwest::Method;
+use reqwest::header::CONTENT_LENGTH;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::json;
@@ -349,6 +350,8 @@ impl Client {
         B: Serialize + ?Sized,
         T: DeserializeOwned,
     {
+        let needs_content_length =
+            body.is_none() && matches!(method, Method::POST | Method::PUT | Method::PATCH);
         let mut request = self
             .inner
             .http
@@ -365,6 +368,10 @@ impl Client {
         }
         if let Some(body) = body {
             request = request.json(body);
+        } else if needs_content_length {
+            // Proxies and load balancers such as Google Frontend reject bodyless
+            // POST/PUT/PATCH requests that omit Content-Length (411 Length Required).
+            request = request.header(CONTENT_LENGTH, 0);
         }
 
         let transport = |source| Error::Transport {

@@ -406,6 +406,92 @@ async fn an_answer_with_no_body_is_nothing() {
 }
 
 #[tokio::test]
+async fn bodyless_post_put_and_patch_send_zero_content_length() {
+    let server = Server::start().await;
+    let run = json!({
+        "id": "run1",
+        "simulation_id": "sim1",
+        "state": "running",
+        "cases": 1,
+        "passed": 0,
+        "failed": 0,
+        "started_at": "2026-09-24T10:00:00Z",
+    });
+    server.route(Method::POST, "/v1/agents/simulations/sim1/run", 201, run);
+    server.route(Method::PUT, "/v1/empty-put", 204, json!(null));
+    server.route(Method::PATCH, "/v1/empty-patch", 204, json!(null));
+    server.route(Method::GET, "/v1/empty-get", 204, json!(null));
+    server.route(Method::DELETE, "/v1/empty-delete", 204, json!(null));
+    server.route(Method::POST, "/v1/with-body", 204, json!(null));
+
+    let client = server.backend();
+    client.simulations().run("sim1").await.unwrap();
+    client
+        .send::<(), (), ()>(Method::PUT, "/v1/empty-put", None, None, "emptyPut")
+        .await
+        .unwrap();
+    client
+        .send::<(), (), ()>(Method::PATCH, "/v1/empty-patch", None, None, "emptyPatch")
+        .await
+        .unwrap();
+    client
+        .send::<(), (), ()>(Method::GET, "/v1/empty-get", None, None, "emptyGet")
+        .await
+        .unwrap();
+    client
+        .send::<(), (), ()>(
+            Method::DELETE,
+            "/v1/empty-delete",
+            None,
+            None,
+            "emptyDelete",
+        )
+        .await
+        .unwrap();
+    client
+        .send::<(), _, ()>(
+            Method::POST,
+            "/v1/with-body",
+            None,
+            Some(&json!({"ok": true})),
+            "withBody",
+        )
+        .await
+        .unwrap();
+
+    for (method, path) in [
+        (Method::POST, "/v1/agents/simulations/sim1/run"),
+        (Method::PUT, "/v1/empty-put"),
+        (Method::PATCH, "/v1/empty-patch"),
+    ] {
+        let seen = server.request(method.clone(), path);
+        assert_eq!(
+            seen.header("content-length"),
+            "0",
+            "{method} {path} should carry Content-Length: 0"
+        );
+        assert_eq!(seen.header("content-type"), "");
+        assert!(seen.body.is_null());
+    }
+
+    for (method, path) in [
+        (Method::GET, "/v1/empty-get"),
+        (Method::DELETE, "/v1/empty-delete"),
+    ] {
+        let seen = server.request(method.clone(), path);
+        assert!(
+            !seen.headers.contains_key("content-length"),
+            "{method} {path} without a body should not send Content-Length"
+        );
+    }
+
+    let with_body = server.request(Method::POST, "/v1/with-body");
+    assert_eq!(with_body.header("content-length"), "11");
+    assert_eq!(with_body.header("content-type"), "application/json");
+    assert_eq!(with_body.body, json!({"ok": true}));
+}
+
+#[tokio::test]
 async fn a_path_parameter_stays_one_segment() {
     let server = Server::start().await;
     server.route(
