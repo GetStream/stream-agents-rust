@@ -1058,6 +1058,189 @@ fn an_output_retention_of_the_right_form_loads() {
     }
 }
 
+fn child_agents(declaration: &str) -> Result<Option<Vec<types::ChildAgent>>, String> {
+    let (_temporary, root) = directory("jean");
+    write(&root, "agent.yaml", format!("name: jean\n{declaration}"));
+    Folder::load(&root)
+        .map(|folder| folder.settings.agents)
+        .map_err(|error| error.to_string())
+}
+
+#[test]
+fn agents_are_read_with_the_keys_the_router_takes_an_empty_list_included() {
+    assert_eq!(
+        child_agents(
+            "agents:\n  - config: billing\n    tool: ask_billing\n    description: Answers questions about invoices.\n    timeout_ms: 60000\n    max_tool_rounds: -1\n  - {config: returns, tool: ask_returns}\n"
+        )
+        .unwrap(),
+        Some(vec![
+            types::ChildAgent {
+                config: "billing".into(),
+                tool: "ask_billing".into(),
+                description: Some("Answers questions about invoices.".into()),
+                timeout_ms: Some(60_000),
+                max_tool_rounds: Some(-1),
+            },
+            types::ChildAgent {
+                config: "returns".into(),
+                tool: "ask_returns".into(),
+                description: None,
+                timeout_ms: None,
+                max_tool_rounds: None,
+            },
+        ])
+    );
+
+    assert_eq!(
+        child_agents("agents: [{config: billing, tool: ask_billing, max_tool_rounds: 0}]\n")
+            .unwrap(),
+        Some(vec![types::ChildAgent {
+            config: "billing".into(),
+            tool: "ask_billing".into(),
+            description: None,
+            timeout_ms: None,
+            max_tool_rounds: Some(0),
+        }])
+    );
+
+    // Whether a value is in range is the router's to say, so it is sent as written.
+    assert_eq!(
+        child_agents("agents:\n  - config: billing\n    tool: ask_billing\n    timeout_ms: 0\n")
+            .unwrap(),
+        Some(vec![types::ChildAgent {
+            config: "billing".into(),
+            tool: "ask_billing".into(),
+            description: None,
+            timeout_ms: Some(0),
+            max_tool_rounds: None,
+        }])
+    );
+
+    assert_eq!(
+        child_agents(
+            "agents:\n  - config: billing\n    tool: ask_billing\n    description:\n    timeout_ms: ~\n    max_tool_rounds: null\n  - {config: returns, tool: ask_returns, description: ''}\n"
+        )
+        .unwrap(),
+        Some(vec![
+            types::ChildAgent {
+                config: "billing".into(),
+                tool: "ask_billing".into(),
+                description: None,
+                timeout_ms: None,
+                max_tool_rounds: None,
+            },
+            types::ChildAgent {
+                config: "returns".into(),
+                tool: "ask_returns".into(),
+                description: None,
+                timeout_ms: None,
+                max_tool_rounds: None,
+            },
+        ])
+    );
+
+    assert_eq!(child_agents("agents: []\n").unwrap(), Some(Vec::new()));
+
+    for declaration in [
+        "",
+        "agents:\nllm: llm-fast\n",
+        "agents: null\n",
+        "agents: ~\n",
+        "agents:\n  # later\n",
+    ] {
+        assert_eq!(child_agents(declaration).unwrap(), None, "{declaration:?}");
+    }
+}
+
+#[test]
+fn agents_that_cannot_be_read_are_refused_with_their_reason() {
+    for (declaration, reason) in [
+        ("agents: billing\n", "agents should be a list"),
+        ("agents:\n  config: billing\n", "agents should be a list"),
+        ("agents: {}\n", "agents should be a list"),
+        ("agents: true\n", "agents should be a list"),
+        (
+            "agents:\n  - billing\n",
+            "agents: each one is a mapping with a config and a tool",
+        ),
+        (
+            "agents:\n  - ~\n",
+            "agents: each one is a mapping with a config and a tool",
+        ),
+        (
+            "agents:\n  - [billing]\n",
+            "agents: each one is a mapping with a config and a tool",
+        ),
+        (
+            "agents:\n  - tool: ask_billing\n",
+            "agents: each one is a mapping with a config and a tool",
+        ),
+        (
+            "agents:\n  - config: billing\n",
+            "agents: each one is a mapping with a config and a tool",
+        ),
+        (
+            "agents:\n  - config: ''\n    tool: ask_billing\n",
+            "agents: each one is a mapping with a config and a tool",
+        ),
+        (
+            "agents:\n  - config: billing\n    tool: ''\n",
+            "agents: each one is a mapping with a config and a tool",
+        ),
+        (
+            "agents:\n  - config: billing\n    tool: ask_billing\n    timeout: 60000\n",
+            "unknown agents setting: timeout",
+        ),
+        (
+            "agents:\n  - config: 123\n    tool: ask_billing\n",
+            "agents.config must be a string",
+        ),
+        (
+            "agents:\n  - config: billing\n    tool: true\n",
+            "agents.tool must be a string",
+        ),
+        (
+            "agents:\n  - config: billing\n    tool: ask_billing\n    description: 42\n",
+            "agents.description must be a string",
+        ),
+        (
+            "agents:\n  - config: billing\n    tool: ask_billing\n    description: [a]\n",
+            "agents.description must be a string",
+        ),
+        (
+            "agents:\n  - config: billing\n    tool: ask_billing\n    timeout_ms: 1m\n",
+            "agents.timeout_ms must be an integer",
+        ),
+        (
+            "agents:\n  - config: billing\n    tool: ask_billing\n    timeout_ms: '60000'\n",
+            "agents.timeout_ms must be an integer",
+        ),
+        (
+            "agents:\n  - config: billing\n    tool: ask_billing\n    timeout_ms: ''\n",
+            "agents.timeout_ms must be an integer",
+        ),
+        (
+            "agents:\n  - config: billing\n    tool: ask_billing\n    timeout_ms: true\n",
+            "agents.timeout_ms must be an integer",
+        ),
+        (
+            "agents:\n  - config: billing\n    tool: ask_billing\n    max_tool_rounds: 2.5\n",
+            "agents.max_tool_rounds must be an integer",
+        ),
+        (
+            "agents:\n  - config: billing\n    tool: ask_billing\n    max_tool_rounds: four\n",
+            "agents.max_tool_rounds must be an integer",
+        ),
+    ] {
+        let error = child_agents(declaration).unwrap_err();
+
+        assert!(
+            error.ends_with(&format!("agent.yaml: {reason}")),
+            "{declaration:?} gave the error {error:?}. Expected: {reason:?}"
+        );
+    }
+}
+
 const DEFINITIONS_OF: &str =
     "name: jean\ntools:\n  - name: device\n    tools: [get_location]\n    definitions:";
 const ITEM: &str = "\n      - ";

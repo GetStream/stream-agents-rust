@@ -161,6 +161,9 @@ pub struct Settings {
     /// no tools setting or a null one. Then the stored groups do not change. This is empty for
     /// `tools: []`. Then the router removes the stored groups.
     pub tools: Option<Vec<types::ToolGroup>>,
+    /// The app's other text agents this one may hand work to, each offered to its model as a tool.
+    /// `None` leaves the stored list; empty (`agents: []`) removes it.
+    pub agents: Option<Vec<types::ChildAgent>>,
     pub keyterms: Vec<String>,
     pub tags: BTreeMap<String, String>,
     pub video: Option<VideoSettings>,
@@ -523,6 +526,7 @@ fn declare(raw: &str) -> std::result::Result<Settings, String> {
             "plugins" | "plugin_events" => refuse_replaced(&key, &value)?,
             "connectors" => settings.connectors = connectors(&value)?,
             "tools" => settings.tools = tool_groups(&value)?,
+            "agents" => settings.agents = child_agents(&value)?,
             "keyterms" => settings.keyterms = strings(&value, &key)?,
             "tags" => settings.tags = mapping(&value, &key)?,
             "video" => settings.video = video(&value)?,
@@ -557,6 +561,65 @@ fn connectors(value: &Yaml) -> std::result::Result<Option<Vec<ConnectorSettings>
         .map(connector)
         .collect::<std::result::Result<_, _>>()
         .map(Some)
+}
+
+/// The app's other text agents this one may hand work to, each offered to its model as a tool.
+/// `None` leaves the stored list; empty (`[]`) removes it. Whether a value is in range, a tool
+/// name is well formed, or the agent named exists and may be handed work is the router's to say.
+fn child_agents(value: &Yaml) -> std::result::Result<Option<Vec<types::ChildAgent>>, String> {
+    let items = match value {
+        Yaml::Null => return Ok(None),
+        Yaml::Array(items) => items,
+        _ => return Err("agents should be a list".into()),
+    };
+    items
+        .iter()
+        .map(child_agent)
+        .collect::<std::result::Result<_, _>>()
+        .map(Some)
+}
+
+fn child_agent(item: &Yaml) -> std::result::Result<types::ChildAgent, String> {
+    let Yaml::Hash(fields) = item else {
+        return Err("agents: each one is a mapping with a config and a tool".into());
+    };
+    refuse_unknown_setting(
+        fields,
+        &[
+            "config",
+            "tool",
+            "description",
+            "timeout_ms",
+            "max_tool_rounds",
+        ],
+        "agents",
+    )?;
+    let field = |key: &str| fields.get(&Yaml::String(key.into()));
+    let text = |key: &str| -> std::result::Result<Option<String>, String> {
+        match field(key) {
+            None | Some(Yaml::Null) => Ok(None),
+            Some(Yaml::String(value)) if value.is_empty() => Ok(None),
+            Some(Yaml::String(value)) => Ok(Some(value.clone())),
+            Some(_) => Err(format!("agents.{key} must be a string")),
+        }
+    };
+    let integer = |key: &str| -> std::result::Result<Option<i64>, String> {
+        match field(key) {
+            None | Some(Yaml::Null) => Ok(None),
+            Some(Yaml::Integer(value)) => Ok(Some(*value)),
+            Some(_) => Err(format!("agents.{key} must be an integer")),
+        }
+    };
+    let (Some(config), Some(tool)) = (text("config")?, text("tool")?) else {
+        return Err("agents: each one is a mapping with a config and a tool".into());
+    };
+    Ok(types::ChildAgent {
+        config,
+        tool,
+        description: text("description")?,
+        timeout_ms: integer("timeout_ms")?,
+        max_tool_rounds: integer("max_tool_rounds")?,
+    })
 }
 
 const TOOL_GROUP_NAME_FORM: &str =
