@@ -1551,3 +1551,47 @@ async fn a_folder_naming_plugins_is_refused_and_one_naming_none_syncs() {
         );
     }
 }
+
+#[tokio::test]
+async fn agents_are_synced_as_written_an_empty_list_included_and_none_when_omitted() {
+    let server = Server::start().await;
+    let body = synced_connectors(
+        &server,
+        "name: jean\nmode: text\nagents:\n  - config: billing\n    tool: ask_billing\n    description: Answers questions about invoices.\n    timeout_ms: 60000\n    max_tool_rounds: 4\n  - config: returns\n    tool: ask_returns\n    timeout_ms: 0\n    max_tool_rounds: -1\n",
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        body["agents"],
+        json!([
+            {
+                "config": "billing",
+                "tool": "ask_billing",
+                "description": "Answers questions about invoices.",
+                "timeout_ms": 60_000,
+                "max_tool_rounds": 4
+            },
+            {
+                "config": "returns",
+                "tool": "ask_returns",
+                "timeout_ms": 0,
+                "max_tool_rounds": -1
+            }
+        ])
+    );
+
+    let server = Server::start().await;
+    let emptied = synced_connectors(&server, "name: jean\nagents: []\n")
+        .await
+        .unwrap();
+    assert_eq!(emptied["agents"], json!([]));
+
+    for declaration in ["", "llm: llm-fast\n", "agents:\n", "agents: null\n"] {
+        let server = Server::start().await;
+        let silent = synced_connectors(&server, &format!("name: jean\n{declaration}"))
+            .await
+            .unwrap();
+        assert!(silent.get("agents").is_none(), "{declaration:?}: {silent}");
+    }
+}

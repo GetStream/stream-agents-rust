@@ -656,6 +656,7 @@ impl Agent {
             floor_control: settings.floor_control.clone(),
             connectors,
             tools: settings.tools.clone(),
+            agents: settings.agents.clone(),
             ..Default::default()
         };
         let synced = client.sync_agent(&body).await?;
